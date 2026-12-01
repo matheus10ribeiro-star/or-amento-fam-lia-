@@ -1,0 +1,24 @@
+rules_version = '2';
+// Regras de segurança do Orçamento da Família.
+// Só entra quem estiver na lista "acesso/lista" (e-mails), com e-mail confirmado.
+// A primeira pessoa que entra cria a lista com o próprio e-mail.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function logado() { return request.auth != null && request.auth.token.email_verified == true; }
+    function lista() { return get(/databases/$(database)/documents/acesso/lista).data.emails; }
+    function membro() {
+      return logado() && exists(/databases/$(database)/documents/acesso/lista)
+        && lista().hasAny([request.auth.token.email.lower()]);
+    }
+    match /acesso/lista {
+      allow get: if logado();
+      allow create: if logado() && !exists(/databases/$(database)/documents/acesso/lista)
+        && request.resource.data.emails == [request.auth.token.email.lower()];
+      allow update: if membro() && request.resource.data.emails.size() > 0;
+      allow delete: if false;
+    }
+    match /{col}/{id} {
+      allow read, write: if col != 'acesso' && membro();
+    }
+  }
+}
