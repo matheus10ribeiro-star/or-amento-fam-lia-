@@ -1,0 +1,7 @@
+name = "orcamento-familia-bot"
+main = "worker.js"
+compatibility_date = "2025-10-01"
+workers_dev = true
+
+[triggers]
+crons = ["* * * * *", "0 12 * * *"]   # avisos a cada minuto · lembretes às 9h (horário de Brasília)

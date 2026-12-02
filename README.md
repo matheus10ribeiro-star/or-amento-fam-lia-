@@ -54,11 +54,39 @@ Cada conta a pagar, parcela, fatura e aporte aparece no dia do vencimento, com a
 ### 7. Instalar como app no iPhone
 No Safari, abra o link → botão **Compartilhar** → **Adicionar à Tela de Início** (o app também mostra esse passo a passo em **📲 Instalar no iPhone**).
 
-### 8. Avisar o outro quando alguém lançar algo
-1. Cada um instala o app gratuito **ntfy** (App Store).
-2. No Orçamento: **Configurações → Avisos no celular → Ativar avisos neste celular** e copie o tópico.
-3. No ntfy: **+** → cole o tópico → **Subscribe**.
-Quando o Matheus lança uma despesa, chega um aviso no celular da Amanda (e vice-versa). As mensagens passam pelo servidor público ntfy.sh; o tópico é secreto.
+### 8. Bot do Telegram (lançar por foto, avisos e lembretes)
+O bot roda grátis no **Cloudflare Workers** e é publicado sozinho por este repositório.
+
+**a) Criar o bot (2 min)**
+1. No Telegram, abra **@BotFather** → `/newbot`.
+2. Nome: `Orçamento da Família` · usuário: algo terminando em `bot` (ex.: `orcamento_paiva_bot`).
+3. Copie o **token** que ele mostra (ex.: `123456:ABC...`).
+
+**b) Chave da IA (Gemini, grátis)**
+1. Acesse https://aistudio.google.com/app/apikey → **Create API key** → escolha o projeto `orcamento-familia`.
+2. Copie a chave.
+
+**c) Cloudflare (grátis)**
+1. Crie a conta em https://dash.cloudflare.com/sign-up.
+2. Abra **Workers & Pages** uma vez (ele cria seu endereço `*.workers.dev`).
+3. Copie o **Account ID** (na lateral direita da página inicial da conta).
+4. **Meu perfil → API Tokens → Create Token → modelo "Edit Cloudflare Workers" → Create** e copie o token.
+
+**d) Guardar tudo no GitHub** — aqui em **Settings → Secrets and variables → Actions → New repository secret**:
+| Nome | Valor |
+|---|---|
+| `TELEGRAM_TOKEN` | token do BotFather |
+| `GEMINI_KEY` | chave do AI Studio |
+| `CLOUDFLARE_API_TOKEN` | token da Cloudflare |
+| `CLOUDFLARE_ACCOUNT_ID` | Account ID |
+| `FIREBASE_SA` | (o mesmo do passo 6) |
+
+**e) Publicar:** aba **Actions → Publicar bot do Telegram → Run workflow**. Ao terminar, o bot está no ar.
+
+**f) Conectar cada pessoa:** no app, **Configurações → Telegram** → digite o usuário do bot (só a primeira vez) → **Conectar meu Telegram** → **Iniciar** no Telegram. A Amanda faz o mesmo no celular dela.
+
+**Como usar o bot:** mande a **foto do comprovante** (ou PDF / print do Pix; como *arquivo* fica em qualidade máxima) ou escreva *"jantar fora 186,50 crédito"*, *"recebi 300 de freela"*. Ele lança, guarda o comprovante e mostra botões para **mudar a categoria**, **desfazer** ou marcar **"ainda vou pagar"**. Comandos: `/resumo`, `/vencimentos`, `/ajuda`.
+Quando um lança algo (no app ou no bot), o outro recebe um aviso em até 1 minuto. Todo dia às 9h chegam as contas vencidas e as que vencem em até 3 dias, com botão **✅ Paguei**.
 
 ---
 
@@ -71,5 +99,7 @@ Quando o Matheus lança uma despesa, chega um aviso no celular da Amanda (e vice
 | `firestore.rules` | quem pode ler/gravar (só e-mails da lista) |
 | `.github/workflows/publicar.yml` | publica o site e gera a agenda `.ics` de hora em hora |
 | `scripts/build-ics.mjs` | monta a agenda a partir do Firebase |
+| `bot/worker.js` | bot do Telegram (Cloudflare Workers) |
+| `.github/workflows/bot.yml` | publica o bot e liga o webhook do Telegram |
 
 > O endereço da agenda é secreto (como o "endereço secreto" do Google Agenda). Se vazar, gere um novo no app.
