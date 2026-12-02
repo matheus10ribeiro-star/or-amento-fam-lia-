@@ -29,6 +29,11 @@ App de orçamento doméstico de **Matheus, Amanda & Mavie**: receitas, despesas,
 2. Copie o bloco `firebaseConfig = { ... }` que aparece.
 3. Aqui no GitHub, abra [`firebase-config.js`](firebase-config.js), clique no lápis ✏️, substitua os valores pelos seus e clique em **Commit changes**. Em 1–2 minutos o app atualiza sozinho.
 
+### 4.1 Ativar a IA que lê os comprovantes (grátis)
+1. No Firebase, menu **IA → AI Logic → Vamos começar**.
+2. Escolha **Gemini Developer API** (não precisa de cartão) e confirme.
+3. Pronto: no app, toque em **📷** (ou "Anexar comprovante" ao lançar) e a IA preenche descrição, valor, data, categoria e tipo. Tudo continua editável.
+
 ### 5. Primeiro acesso
 1. Abra o link do app e entre (Google ou e-mail/senha). **A primeira pessoa que entra vira dona da lista de acesso.**
 2. Em **Configurações → Quem tem acesso**, adicione o e-mail da Amanda.
@@ -47,7 +52,13 @@ App de orçamento doméstico de **Matheus, Amanda & Mavie**: receitas, despesas,
 Cada conta a pagar, parcela, fatura e aporte aparece no dia do vencimento, com aviso às 9h do dia anterior e às 9h do dia. A agenda é atualizada a cada hora (GitHub Actions).
 
 ### 7. Instalar como app no iPhone
-No Safari, abra o link → botão **Compartilhar** → **Adicionar à Tela de Início**.
+No Safari, abra o link → botão **Compartilhar** → **Adicionar à Tela de Início** (o app também mostra esse passo a passo em **📲 Instalar no iPhone**).
+
+### 8. Avisar o outro quando alguém lançar algo
+1. Cada um instala o app gratuito **ntfy** (App Store).
+2. No Orçamento: **Configurações → Avisos no celular → Ativar avisos neste celular** e copie o tópico.
+3. No ntfy: **+** → cole o tópico → **Subscribe**.
+Quando o Matheus lança uma despesa, chega um aviso no celular da Amanda (e vice-versa). As mensagens passam pelo servidor público ntfy.sh; o tópico é secreto.
 
 ---
 
@@ -55,6 +66,7 @@ No Safari, abra o link → botão **Compartilhar** → **Adicionar à Tela de In
 | Arquivo | Para quê |
 |---|---|
 | `index.html` | o app inteiro |
+| Comprovantes | fotos guardadas no próprio Firestore (em partes), sem ocupar a memória do celular |
 | `firebase-config.js` | ligação com o seu projeto Firebase |
 | `firestore.rules` | quem pode ler/gravar (só e-mails da lista) |
 | `.github/workflows/publicar.yml` | publica o site e gera a agenda `.ics` de hora em hora |
