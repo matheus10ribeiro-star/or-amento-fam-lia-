@@ -59,7 +59,7 @@ button,input,select,textarea{font:inherit}
 .kpi .sub{font-size:12px;color:var(--tx2);margin-top:4px}
 .pos{color:var(--ok)} .neg{color:var(--bad)}
 .person{border-top:4px solid var(--p1)} .person.p2{border-color:var(--p2)} .person.casal{border-color:var(--casal)}
-.person .row{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px dashed var(--ln)}
+.dz-p .row,.person .row{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px dashed var(--ln)}
 .person .row:last-child{border:0;font-weight:700}
 .chartbox{position:relative;height:260px}
 .chartbox.tall{height:320px}
@@ -206,6 +206,12 @@ td.num,th.num{text-align:right;white-space:nowrap}
 .mv-s{font-size:12.5px;opacity:.85;margin-top:6px}
 @media(max-width:760px){.mv-f{font-size:14.5px}}
 @media print{.side,.fab,.mnav,.toolbar,.btn,.monthpick button{display:none!important}.main{padding:0}.card{box-shadow:none;border:1px solid #ddd;break-inside:avoid}}
+.dz-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}.dz-head h3{margin:0}
+.dz-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}.dz-p{border:1px solid #e6e9f2;border-radius:12px;padding:10px 12px;background:#fafbfe}
+.dz-p.p1{border-top:3px solid #2a6fdb}.dz-p.p2{border-top:3px solid #d14e9b}.dz-p.casal{border-top:3px solid #7b5cd6}
+.dz-n{display:flex;align-items:center;gap:8px;margin-bottom:6px}.dz-n .ov{margin-left:-10px}.dz-ok{margin-top:8px;color:#1f9d55;font-weight:600}
+.dz-foot{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:12px;padding-top:10px;border-top:1px dashed #e0e4ee;font-size:13px}
+.chkwrap{display:flex;flex-wrap:wrap;gap:6px 16px}.chk{display:flex;align-items:center;gap:6px;font-size:13px}
 </style>
 </head>
 <body>
@@ -248,6 +254,7 @@ td.num,th.num{text-align:right;white-space:nowrap}
       <div class="grid g4" id="kpis"></div>
       <div class="sec-title">Por pessoa</div>
       <div class="grid g3" id="persons"></div>
+      <div class="card dzbox" id="dizBox" style="margin-top:14px"></div>
       <div class="sec-title">Para onde o dinheiro foi</div>
       <div class="grid g2">
         <div class="card"><h3>Despesas por categoria</h3><div class="chartbox"><canvas id="chCat"></canvas></div></div>
@@ -463,6 +470,7 @@ td.num,th.num{text-align:right;white-space:nowrap}
       <div class="card" style="margin-top:14px"><h3>🔔 Lembretes e Calendário do iPhone</h3>
         <div class="toolbar"><label class="muted">Avisar no sino com&nbsp;<input id="alertDias" type="number" min="0" max="30" style="width:70px" onchange="saveAlertDias()">&nbsp;dias de antecedência</label></div>
         <div id="calCfg"></div></div>
+      <div class="card" style="margin-top:14px"><h3>⛪ Dízimo</h3><div class="toolbar"><label class="muted">Percentual&nbsp;<input id="dizPct" type="number" min="0" max="100" step="0.5" style="width:70px" onchange="saveDizPct()">&nbsp;% de cada receita</label></div><div class="muted" style="margin:8px 0 6px">Receitas que entram no cálculo (desmarque as que não devem contar):</div><div class="chkwrap" id="dizCfg"></div></div>
       <div class="card" style="margin-top:14px"><h3>Fotos da família</h3><div class="fotocfg" id="fotoCfg"></div></div>
       <div class="grid g2" style="margin-top:14px">
         <div class="card"><h3>Categorias de despesa</h3><div class="tag-list" id="catDespList"></div>
@@ -763,19 +771,20 @@ td.num,th.num{text-align:right;white-space:nowrap}
 const FOTOS_PADRAO={};
 /* ================== DADOS ================== */
 const KEY='orcamentoFamilia.v1';
-const DEF_CAT_DESP=["Reserva da Mavie (guardado)","Investimentos (aportes)","Itens da Mavie (fralda, leite, roupas, saúde)","Construção da nossa casa","Fatura do cartão de crédito","Fatura do cartão da Tia Naura","Impostos","Moradia (aluguel, condomínio)","Contas da casa (água, luz, internet, gás)","Mercado","Alimentação fora / delivery","Transporte / combustível","Saúde / farmácia","Educação","Lazer","Vestuário","Cuidados pessoais","Celular / assinaturas","Dívidas e empréstimos","Taxas e tarifas","Presentes / doações","Outros"];
+const DEF_CAT_DESP=["Dízimo","Ofertas (igreja)","Reserva da Mavie (guardado)","Investimentos (aportes)","Itens da Mavie (fralda, leite, roupas, saúde)","Construção da nossa casa","Fatura do cartão de crédito","Fatura do cartão da Tia Naura","Impostos","Moradia (aluguel, condomínio)","Contas da casa (água, luz, internet, gás)","Mercado","Alimentação fora / delivery","Transporte / combustível","Saúde / farmácia","Educação","Lazer","Vestuário","Cuidados pessoais","Celular / assinaturas","Dívidas e empréstimos","Taxas e tarifas","Presentes / doações","Outros"];
 const DEF_CAT_REC=["Salário","Hora extra","Adicionais / gratificação","13º salário","Férias","PLR / bônus","Vale-alimentação","Renda extra","Reembolso / restituição","Outros"];
 const FORMAS=["Pix","Débito","Crédito","Dinheiro","Boleto","Desconto em folha"];
 const TIPOS_DIV=["Fatura do cartão de crédito","Fatura do cartão da Tia Naura","Impostos (parcelamento / atrasados)","Construção da nossa casa","Itens da Mavie","Empréstimo pessoal (banco)","Consignado","Cheque especial","Financiamento","Empréstimo com pessoa (a juros)","Crediário / carnê","Outros"];
 const DEBT_CAT="Dívidas e empréstimos";
 const INV_CAT="Investimentos (aportes)";
+const DIZ_CAT="Dízimo",OFE_CAT="Ofertas (igreja)";
 const TIPOS_INV=["Assinatura de viagens","Poupança","CDB / RDB / conta que rende","Tesouro Direto","Previdência privada","Consórcio","Ações / fundos","Reserva de emergência","Outros"];
 
 let S=load();
 const MAVIE_CAT="Reserva da Mavie (guardado)";
 function blank(){return{cfg:{v:5,p1:"Matheus Ribeiro dos Santos Paiva",p2:"Amanda Ferreira dos Santos",catDesp:[...DEF_CAT_DESP],catRec:[...DEF_CAT_REC],metaMavie:0},rec:[],desp:[],div:[],lim:{},cards:[],citems:[],fat:{},inv:[],contas:[],transf:[],recor:[],lastBackup:null}}
 function load(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.cfg)return migrate(Object.assign(blank(),s))}catch(e){}return blank()}
-function migrate(s){if((s.cfg.v||1)<2)migrate2(s);if(s.cfg.v<3){s.cards=s.cards||[];s.citems=s.citems||[];s.fat=s.fat||{};s.div.forEach(d=>{if(!d.modo)d.modo='saldo'});s.cfg.v=3}if(s.cfg.v<4){s.inv=s.inv||[];if(!s.cfg.catDesp.includes(INV_CAT))s.cfg.catDesp.splice(1,0,INV_CAT);s.cfg.v=4}if(s.cfg.v<5){s.contas=s.contas||[];s.transf=s.transf||[];s.recor=s.recor||[];s.cfg.v=5}if(s.cfg.v<6){s.contas=s.contas||[];s.recor=s.recor||[];s.rec=s.rec||[];seedVales(s);s.cfg.v=6}if(s.cfg.v<7){fixVales7(s);s.cfg.v=7}['contas','transf','recor','inv','cards','citems'].forEach(k=>{if(!Array.isArray(s[k]))s[k]=[]});if(!s.fat)s.fat={};return s}
+function migrate(s){if((s.cfg.v||1)<2)migrate2(s);if(s.cfg.v<3){s.cards=s.cards||[];s.citems=s.citems||[];s.fat=s.fat||{};s.div.forEach(d=>{if(!d.modo)d.modo='saldo'});s.cfg.v=3}if(s.cfg.v<4){s.inv=s.inv||[];if(!s.cfg.catDesp.includes(INV_CAT))s.cfg.catDesp.splice(1,0,INV_CAT);s.cfg.v=4}if(s.cfg.v<5){s.contas=s.contas||[];s.transf=s.transf||[];s.recor=s.recor||[];s.cfg.v=5}if(s.cfg.v<6){s.contas=s.contas||[];s.recor=s.recor||[];s.rec=s.rec||[];seedVales(s);s.cfg.v=6}if(s.cfg.v<7){fixVales7(s);s.cfg.v=7}if(s.cfg.v<8){[DIZ_CAT,OFE_CAT].reverse().forEach(c=>{if(!s.cfg.catDesp.includes(c))s.cfg.catDesp.unshift(c)});if(!s.cfg.dizimo)s.cfg.dizimo={pct:10,excl:[]};s.cfg.v=8}['contas','transf','recor','inv','cards','citems'].forEach(k=>{if(!Array.isArray(s[k]))s[k]=[]});if(!s.fat)s.fat={};return s}
 function migrate2(s){
   const ren={"Construção da casa":"Construção da nossa casa","Filha (fralda, leite, roupas)":"Itens da Mavie (fralda, leite, roupas, saúde)","Impostos e taxas":"Impostos"};
   s.cfg.catDesp=s.cfg.catDesp.map(c=>ren[c]||c);s.desp.forEach(x=>{if(ren[x.cat])x.cat=ren[x.cat]});
@@ -869,6 +878,27 @@ const ST_PILL={'Paga':'pago','Aberta':'gray','Fechada':'apagar','Parcial':'apaga
 function cardMonths(c){const s=new Set();S.citems.filter(x=>x.cid===c.id).forEach(it=>instOf(it).forEach(x=>s.add(x.m)));return[...s].sort()}
 function cardUsed(c){return sum(cardMonths(c),m=>fatInfo(c,m).falta)}
 
+/* ================== DÍZIMO ================== */
+function dizCfg(){return S.cfg.dizimo||{pct:10,excl:[]}}
+function dizimo(m){const c=dizCfg(),pc=(+c.pct||0)/100,ex=new Set(c.excl||[]),R=inM(S.rec,m),D=inM(S.desp,m);
+  const pes=people().map(([k,n])=>{const base=sum(R.filter(x=>x.pessoa===k&&!ex.has(x.cat)),x=>x.valor),dev=Math.round(base*pc*100)/100,pago=Math.round(sum(D.filter(x=>x.pessoa===k&&x.cat===DIZ_CAT),x=>x.valor)*100)/100;
+    return{k,n,base,dev,pago,falta:Math.max(0,Math.round((dev-pago)*100)/100),ult:R.filter(x=>x.pessoa===k&&!ex.has(x.cat)).map(x=>x.data).sort().pop()}}).filter(x=>x.base||x.pago||x.k!=='casal');
+  return{pes,dev:sum(pes,x=>x.dev),pago:sum(pes,x=>x.pago),falta:sum(pes,x=>x.falta),ofe:sum(D.filter(x=>x.cat===OFE_CAT),x=>x.valor),pct:+c.pct||0}}
+function renderDizimo(){const z=dizimo(curM),el=$('dizBox');if(!el)return;
+  el.innerHTML=`<div class="dz-head"><h3>⛪ Dízimo e ofertas <span class="muted">${z.pct}% de toda receita de cada um</span></h3><button class="btn sm sec" onclick="lancarOferta()">＋ Oferta</button></div>
+  <div class="dz-grid">${z.pes.map(p=>`<div class="dz-p ${p.k}"><div class="dz-n">${p.k==='casal'?av('p1',30)+av('p2',30,'ov'):av(p.k,30)}<b>${esc(p.k==='casal'?'Casal':pShort(p.k))}</b></div>
+    <div class="row"><span>Receitas do mês</span><span>${brl(p.base)}</span></div>
+    <div class="row"><span>Dízimo (${z.pct}%)</span><b>${brl(p.dev)}</b></div>
+    <div class="row"><span>Já devolvido</span><span class="pos">${brl(p.pago)}</span></div>
+    ${p.falta>0?`<div class="row"><span>Falta devolver</span><b class="neg">${brl(p.falta)}</b></div><button class="btn sm" style="width:100%;margin-top:6px" onclick="lancarDizimo('${p.k}')">Lançar dízimo de ${brl(p.falta)}</button>`:p.dev>0?'<div class="dz-ok">✅ Dízimo em dia</div>':'<div class="muted" style="margin-top:6px">Sem receitas neste mês</div>'}</div>`).join('')}</div>
+  <div class="dz-foot"><span>Dízimo do mês: <b>${brl(z.pago)}</b> de ${brl(z.dev)}</span><span>Ofertas do mês: <b>${brl(z.ofe)}</b></span><span>Total para a igreja: <b>${brl(z.pago+z.ofe)}</b></span></div>`}
+function lancarDizimo(k){const z=dizimo(curM).pes.find(p=>p.k===k);openTx('desp');$('txDesc').value='Dízimo — '+(k==='casal'?'Casal':pShort(k))+' ('+lblM(curM)+')';$('txValor').value=z?z.falta.toFixed(2):'';$('txCat').value=DIZ_CAT;$('txTipo').value='Fixa';$('txPessoa').value=k;$('txStatus').value='Pago'}
+function lancarOferta(){openTx('desp');$('txDesc').value='Oferta — igreja';$('txCat').value=OFE_CAT;$('txTipo').value='Variável';$('txStatus').value='Pago';setTimeout(()=>$('txValor').focus(),60)}
+function renderDizCfg(){const c=dizCfg(),el=$('dizCfg');if(!el)return;$('dizPct').value=c.pct;
+  el.innerHTML=S.cfg.catRec.map(cat=>`<label class="chk"><input type="checkbox" ${(c.excl||[]).includes(cat)?'':'checked'} onchange="dizExcl(this,${JSON.stringify(cat).replace(/"/g,'&quot;')})"> ${esc(cat)}</label>`).join('')}
+function dizExcl(cb,cat){const c=S.cfg.dizimo=dizCfg(),e=new Set(c.excl||[]);cb.checked?e.delete(cat):e.add(cat);c.excl=[...e];save();toast('Salvo')}
+function saveDizPct(){const c=S.cfg.dizimo=dizCfg();c.pct=Math.max(0,Math.min(100,parseFloat($('dizPct').value)||0));save();toast('Salvo')}
+
 /* ================== PAINEL ================== */
 function agenda(m){const t=today(),cur=t.slice(0,7),A=[];
   inD(S.desp,m).filter(x=>x.status==='A pagar').forEach(x=>A.push({d:x.data,nm:x.desc,sub:x.cat,v:x.valor,venc:isOverdue(x),btn:`<button class="btn sm sec" onclick="markPaid('${x.id}')">Paguei</button>`,ic:'🧾'}));
@@ -877,8 +907,9 @@ function agenda(m){const t=today(),cur=t.slice(0,7),A=[];
     else if(d.venc&&!paidThisMonth(d,m)){const dt=dayIn(m,+d.venc);A.push({d:dt,nm:d.nome,sub:'Dívida · pagamento do mês',v:+d.parcela||0,venc:dt<t,btn:`<button class="btn sm sec" onclick="openPay('${d.id}')">Pagar</button>`,ic:'🏦'})}});
   S.cards.forEach(c=>{const f=fatInfo(c,m);if(f.total>0&&f.st!=='Paga')A.push({d:f.vc,nm:'Fatura '+c.nome,sub:f.st==='Aberta'?'fatura ainda aberta (fecha '+fmtD(f.fc)+')':'fatura fechada',v:f.falta,venc:f.st==='Vencida',btn:`<button class="btn sm sec" onclick="openFatPay('${c.id}','${m}')">Pagar</button>`,ic:'💳'})});
   S.inv.forEach(x=>{if(!x.mensal||!x.dia)return;if((x.aportes||[]).some(a=>a.data.slice(0,7)===m))return;const dt=dayIn(m,+x.dia);A.push({d:dt,nm:x.nome,sub:'Investimento · aporte do mês',v:+x.mensal,venc:dt<t,btn:`<button class="btn sm sec" onclick="openInvPay('${x.id}')">Aportar</button>`,ic:'📈'})});
+  dizimo(m).pes.filter(p=>p.falta>0).forEach(p=>A.push({d:p.ult||m+'-01',nm:'Dízimo — '+(p.k==='casal'?'Casal':pShort(p.k)),sub:dizCfg().pct+'% das receitas do mês',v:p.falta,venc:false,btn:`<button class="btn sm sec" onclick="lancarDizimo('${p.k}')">Lançar</button>`,ic:'⛪'}));
   return A.sort((a,b)=>a.d.localeCompare(b.d))}
-function renderDash(){const s=monthStats(curM),ad=activeDebts();renderInstallBanner();
+function renderDash(){const s=monthStats(curM),ad=activeDebts();renderInstallBanner();renderDizimo();
   $('contaStrip').innerHTML=S.contas.length?`<div class="cs-tot" onclick="go('contas')"><span>Saldo nas contas hoje</span><b class="${saldoTotal(today())>=0?'pos':'neg'}">${brl(saldoTotal(today()))}</b></div>`+S.contas.map(c=>`<div class="cs-it" onclick="selConta='${c.id}';go('contas')"><i style="background:${c.cor||'#193593'}"></i><span>${esc(c.nome)}</span><b>${brl(contaSaldo(c.id,today()))}</b></div>`).join(''):`<div class="cs-it" onclick="go('contas')" style="cursor:pointer">🏛️ <span>Cadastre suas contas bancárias para ver o saldo de cada uma aqui →</span></div>`;
   $('mvSign').textContent='— '+pShort('p1')+' e '+pShort('p2')+', pais da Mavie';
   {const guard=sum(S.desp.filter(x=>x.cat===MAVIE_CAT),x=>x.valor),gm=sum(s.D.filter(x=>x.cat===MAVIE_CAT),x=>x.valor),meta=+S.cfg.metaMavie||0,itens=sum(s.D.filter(x=>x.cat.startsWith('Itens da Mavie')),x=>x.valor);
@@ -981,7 +1012,7 @@ async function saveTx(fromAI){const n0=(txKind==='rec'?S.rec:S.desp).length,kind
   if(fromAI&&tg)toastAct(`🤖 Lançado: ${tg.desc} — ${brl(tg.valor)} · ${tg.cat}`,'Editar',()=>openTx(kindS,tid));else toast('Salvo!')}
 async function delTx(){if(!await ask('Excluir este lançamento?'))return;const k=txKind==='rec'?'rec':'desp';delAnexos((S[k].find(x=>x.id===txId)||{}).anexos);S[k]=S[k].filter(x=>x.id!==txId);save();closeM('mTx');render();toast('Excluído')}
 function copyFixed(kind){const prev=addM(curM,-1),L=kind==='rec'?S.rec:S.desp;
-  const src=inM(L,prev).filter(x=>x.tipo==='Fixa'&&!x.parc&&!x.divId),cur=inM(L,curM);let n=0;
+  const src=inM(L,prev).filter(x=>x.tipo==='Fixa'&&!x.parc&&!x.divId&&x.cat!==DIZ_CAT),cur=inM(L,curM);let n=0;
   src.forEach(x=>{if(cur.some(c=>c.desc===x.desc&&c.cat===x.cat))return;const dd=+x.data.slice(8),last=new Date(+curM.slice(0,4),+curM.slice(5),0).getDate();
     const nx={...x,id:uid(),data:curM+'-'+String(Math.min(dd,last)).padStart(2,'0')};if(kind==='desp')nx.status='A pagar';L.push(nx);n++});
   save();render();toast(n?`${n} lançamento(s) fixo(s) copiado(s) de ${lblM(prev)}`:'Nada novo para copiar do mês anterior')}
@@ -1332,7 +1363,7 @@ function parseImp(t,name){impRaw=[];
     body.forEach((r,k)=>{const d=parseDate(r[di]||''),v=parseNum(r[vi]||'');if(!d||isNaN(v)||v===0)return;impRaw.push({data:d,desc:(r[si]||'Lançamento').replace(/\s+/g,' '),v,fitid:''})});
     if(/nubank/i.test(name)&&head.includes('title'))$('impInv').checked=true}
   if(!impRaw.length){msg('Não encontrei lançamentos neste arquivo.');return}buildImp()}
-const KW_DESP=[[/mercado|supermerc|atacad|assa[ií]|carrefour|bretas|hortifr|a[cç]ougue/i,'Mercado'],[/ifood|rappi|lanch|restaur|pizz|burger|padaria|bar |sorvet|delivery/i,'Alimentação fora / delivery'],[/posto|combust|shell|ipiranga|petrobr|uber|99 ?app|99pop|estaciona/i,'Transporte / combustível'],[/farm|drog|droga|pague menos|panvel|m[eé]dic|clinic|laborat/i,'Saúde / farmácia'],[/netflix|spotify|prime|disney|hbo|max\.com|globoplay|youtube|apple\.com|google|deezer|claro|vivo|tim |oi /i,'Celular / assinaturas'],[/enel|equatorial|celg|saneago|energia|[aá]gua|internet|g[aá]s/i,'Contas da casa (água, luz, internet, gás)'],[/material|constru|cimento|areia|tijolo|leroy|madeir|ferrag|el[eé]tric/i,'Construção da nossa casa'],[/frald|beb[eê]|baby|pediatr|infantil|kids/i,'Itens da Mavie (fralda, leite, roupas, saúde)'],[/renner|riachuelo|c&a|shein|zara|cal[cç]ad|roupa/i,'Vestuário'],[/montreal/i,INV_CAT],[/iof|tarifa|anuidade|juros|multa|imposto|ipva|iptu|darf/i,'Impostos'],[/cinema|ingresso|viagem|hotel|airbnb/i,'Lazer']];
+const KW_DESP=[[/d[ií]zimo/i,'Dízimo'],[/oferta|igreja|miss[oõ]es|culto/i,'Ofertas (igreja)'],[/mercado|supermerc|atacad|assa[ií]|carrefour|bretas|hortifr|a[cç]ougue/i,'Mercado'],[/ifood|rappi|lanch|restaur|pizz|burger|padaria|bar |sorvet|delivery/i,'Alimentação fora / delivery'],[/posto|combust|shell|ipiranga|petrobr|uber|99 ?app|99pop|estaciona/i,'Transporte / combustível'],[/farm|drog|droga|pague menos|panvel|m[eé]dic|clinic|laborat/i,'Saúde / farmácia'],[/netflix|spotify|prime|disney|hbo|max\.com|globoplay|youtube|apple\.com|google|deezer|claro|vivo|tim |oi /i,'Celular / assinaturas'],[/enel|equatorial|celg|saneago|energia|[aá]gua|internet|g[aá]s/i,'Contas da casa (água, luz, internet, gás)'],[/material|constru|cimento|areia|tijolo|leroy|madeir|ferrag|el[eé]tric/i,'Construção da nossa casa'],[/frald|beb[eê]|baby|pediatr|infantil|kids/i,'Itens da Mavie (fralda, leite, roupas, saúde)'],[/renner|riachuelo|c&a|shein|zara|cal[cç]ad|roupa/i,'Vestuário'],[/montreal/i,INV_CAT],[/iof|tarifa|anuidade|juros|multa|imposto|ipva|iptu|darf/i,'Impostos'],[/cinema|ingresso|viagem|hotel|airbnb/i,'Lazer']];
 const KW_CART=[[/saque/i,'Saque / empréstimo no crédito'],[/mercado|supermerc|atacad|assa[ií]|carrefour|bretas/i,'Alimentação / mercado'],[/ifood|rappi|lanch|restaur|pizz|burger|padaria|delivery/i,'Delivery / restaurante / lanche'],[/netflix|spotify|prime|disney|hbo|globoplay|youtube|apple\.com|google|deezer/i,'Assinaturas (streaming, apps)'],[/posto|combust|shell|ipiranga|uber|99/i,'Combustível / transporte'],[/farm|drog|droga/i,'Farmácia / saúde'],[/frald|beb[eê]|baby|infantil/i,'Itens da Mavie'],[/material|constru|cimento|leroy/i,'Construção da nossa casa'],[/renner|riachuelo|shein|zara|roupa|cal[cç]ad/i,'Roupas e calçados'],[/shopee|mercadolivre|mercado livre|amazon|magalu|americanas|aliexpress/i,'Compras (lojas, internet)'],[/juros|multa|iof|encargo/i,'Juros, multa e encargos'],[/anuidade|tarifa/i,'Anuidade e tarifas'],[/claro|vivo|tim |oi /i,'Celular / internet']];
 const norm=s=>String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim().split(' ').slice(0,3).join(' ');
 function guess(desc,kind){const n=norm(desc);
@@ -1600,7 +1631,7 @@ function renderRel(){const anos=[...new Set([...S.rec,...S.desp].map(x=>x.data.s
   chart('rDiv',{type:'line',data:{labels:dates.map(fmtD),datasets:[{label:'Dívida total',data:tot,borderColor:'#d93a3a',backgroundColor:'rgba(217,58,58,.1)',fill:true,tension:.2}]},options:{scales:{y:moneyAxis,x:{grid:{display:false},ticks:{maxTicksLimit:8}}}}})}
 
 /* ================== CONFIG ================== */
-function renderCfg(){renderAtiv();renderAcesso();renderCalCfg();renderAvisos();$('shareInfo').innerHTML=FBA?'Só os e-mails abaixo conseguem entrar e ver os dados. Para a Amanda: adicione o e-mail dela aqui, mande o link do app e ela entra com esse mesmo e-mail (Google ou e-mail e senha).':MODE==='db'?'✅ Esta é a versão <b>online</b>: tudo que um lança aparece na hora para o outro.<br><br>Para a Amanda acessar: no topo desta página, clique em <b>Compartilhar</b>, convide o e-mail dela com permissão de <b>edição</b>. Ela precisa entrar com uma conta Claude (pode ser gratuita) e abrir o link — no celular ou no computador.':'Você está usando o <b>arquivo</b> .html: os dados ficam só neste navegador. Use a versão online para compartilhar automaticamente.';$('fotoCfg').innerHTML=[['p1',S.cfg.p1],['p2',S.cfg.p2],['mavie','Mavie']].map(([k,n])=>`<div class="fc">${av(k,110)}<b>${esc(n)}</b><label class="btn sm sec" style="cursor:pointer">Trocar foto<input type="file" accept="image/*" style="display:none" onchange="setFoto('${k}',this)"></label>${S.cfg.fotos&&S.cfg.fotos[k]?`<button class="btn sm ghost" onclick="resetFoto('${k}')">Voltar a original</button>`:''}</div>`).join('');$('cfgP1').value=S.cfg.p1;$('cfgP2').value=S.cfg.p2;$('cfgMeta').value=S.cfg.metaMavie||'';
+function renderCfg(){renderDizCfg();renderAtiv();renderAcesso();renderCalCfg();renderAvisos();$('shareInfo').innerHTML=FBA?'Só os e-mails abaixo conseguem entrar e ver os dados. Para a Amanda: adicione o e-mail dela aqui, mande o link do app e ela entra com esse mesmo e-mail (Google ou e-mail e senha).':MODE==='db'?'✅ Esta é a versão <b>online</b>: tudo que um lança aparece na hora para o outro.<br><br>Para a Amanda acessar: no topo desta página, clique em <b>Compartilhar</b>, convide o e-mail dela com permissão de <b>edição</b>. Ela precisa entrar com uma conta Claude (pode ser gratuita) e abrir o link — no celular ou no computador.':'Você está usando o <b>arquivo</b> .html: os dados ficam só neste navegador. Use a versão online para compartilhar automaticamente.';$('fotoCfg').innerHTML=[['p1',S.cfg.p1],['p2',S.cfg.p2],['mavie','Mavie']].map(([k,n])=>`<div class="fc">${av(k,110)}<b>${esc(n)}</b><label class="btn sm sec" style="cursor:pointer">Trocar foto<input type="file" accept="image/*" style="display:none" onchange="setFoto('${k}',this)"></label>${S.cfg.fotos&&S.cfg.fotos[k]?`<button class="btn sm ghost" onclick="resetFoto('${k}')">Voltar a original</button>`:''}</div>`).join('');$('cfgP1').value=S.cfg.p1;$('cfgP2').value=S.cfg.p2;$('cfgMeta').value=S.cfg.metaMavie||'';
   const tl=(k,id)=>$(id).innerHTML=S.cfg[k].map((c,i)=>`<span>${esc(c)} <b title="Remover" onclick="rmCat('${k}',${i})">×</b></span>`).join('');tl('catDesp','catDespList');tl('catRec','catRecList');
   $('lastBackup').textContent=S.lastBackup?'Último backup: '+new Date(S.lastBackup).toLocaleString('pt-BR'):'Nenhum backup feito ainda.'}
 function saveNames(){S.cfg.p1=$('cfgP1').value.trim()||'Pessoa 1';S.cfg.p2=$('cfgP2').value.trim()||'Pessoa 2';S.cfg.metaMavie=Math.max(0,parseFloat($('cfgMeta').value)||0);save();render();toast('Salvo')}
