@@ -69,10 +69,11 @@ async function tg(env, method, body) { const r = await fetch(`https://api.telegr
 const send = (env, chat, text, kb) => tg(env, 'sendMessage', { chat_id: chat, text, parse_mode: 'HTML', disable_web_page_preview: true, ...(kb ? { reply_markup: { inline_keyboard: kb } } : {}) });
 
 /* ---------------- IA (Gemini) ---------------- */
-async function gemini(env, parts) {
+async function gemini(env, parts, partsRaw) {
+  const corpo = '{"contents":[{"role":"user","parts":' + (partsRaw || JSON.stringify(parts)) + '}],"generationConfig":{"responseMimeType":"application/json","temperature":0.1}}';
   let last;
   for (const m of MODELS) {
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${env.GEMINI_KEY}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { responseMimeType: 'application/json', temperature: 0.1 } }) });
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${env.GEMINI_KEY}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: corpo });
     const j = await r.json();
     if (r.ok) { const t = (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join(''); return JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)); }
     last = JSON.stringify(j).slice(0, 200); if (r.status !== 404 && r.status !== 400) break;
@@ -83,6 +84,36 @@ function prompt(cfg, hoje, texto) {
   return `Você organiza as finanças de uma família no Brasil. ${texto ? 'Interprete esta mensagem: "' + texto + '"' : 'Leia este comprovante/recibo/nota fiscal/print de Pix.'}
 Responda SOMENTE JSON: {"tipo":"despesa" ou "receita","descricao":"curta: estabelecimento + o que foi","valor":número total (ponto decimal),"data":"AAAA-MM-DD","categoria":uma destas exatamente: ${JSON.stringify(cfg.catDesp || [])} (se receita: ${JSON.stringify(cfg.catRec || [])}),"fixa_ou_variavel":"Fixa" para contas mensais (luz, água, internet, aluguel, mensalidade) senão "Variável","forma":uma de ${JSON.stringify(FORMAS)} ou "","observacao":"itens principais em poucas palavras"}
 Hoje é ${hoje}. "ontem" = ${addDias(hoje, -1)}. Se não houver data, use hoje. Se não houver valor, use 0.`;
+}
+
+
+/* ---------------- IA para o app (sem App Check: usa a chave do Gemini do bot) ---------------- */
+const APP_ORIGIN = 'https://matheus10ribeiro-star.github.io';
+const CORS = { 'access-control-allow-origin': APP_ORIGIN, 'access-control-allow-headers': 'authorization,content-type', 'access-control-allow-methods': 'POST,OPTIONS', 'access-control-max-age': '86400', 'vary': 'origin' };
+let JWKS = null;
+const b64urlDec = x => Uint8Array.from(atob(x.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - x.length % 4) % 4)), c => c.charCodeAt(0));
+async function verificarLogin(env, tok) {
+  const [h64, p64, s64] = String(tok || '').split('.'); if (!s64) throw new Error('sem login');
+  const hd = JSON.parse(new TextDecoder().decode(b64urlDec(h64))), pl = JSON.parse(new TextDecoder().decode(b64urlDec(p64)));
+  if (!JWKS || JWKS.exp < Date.now()) { const r = await fetch('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'); JWKS = { keys: (await r.json()).keys || [], exp: Date.now() + 3600e3 }; }
+  const jwk = JWKS.keys.find(k => k.kid === hd.kid); if (!jwk) { JWKS = null; throw new Error('chave de login desconhecida'); }
+  const key = await crypto.subtle.importKey('jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
+  if (!await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, b64urlDec(s64), new TextEncoder().encode(h64 + '.' + p64))) throw new Error('login inválido');
+  const pid = sa(env).project_id, now = Date.now() / 1000;
+  if (pl.aud !== pid || pl.iss !== 'https://securetoken.google.com/' + pid || pl.exp < now || !pl.email_verified) throw new Error('login inválido ou expirado');
+  const lista = (await getDoc(env, 'acesso/lista'))?.emails || [];
+  if (!lista.includes(String(pl.email).toLowerCase())) throw new Error('e-mail sem acesso');
+  return pl.email;
+}
+async function iaApp(req, env) {
+  const json = (o, st = 200) => new Response(JSON.stringify(o), { status: st, headers: { ...CORS, 'content-type': 'application/json' } });
+  try { await verificarLogin(env, (req.headers.get('authorization') || '').replace(/^Bearer /, '')); } catch (e) { return json({ erro: e.message }, 401); }
+  try {
+    // o corpo já chega no formato do Gemini (lista de partes); não é reprocessado para gastar pouca CPU
+    const partes = await req.text();
+    if (!partes.startsWith('[') || partes.length > 30e6) return json({ erro: 'arquivo inválido ou grande demais' }, 400);
+    return json({ ok: true, resultado: await gemini(env, null, partes) });
+  } catch (e) { return json({ erro: String(e.message || e).slice(0, 300) }, 500); }
 }
 
 /* ---------------- lógica do app ---------------- */
@@ -215,6 +246,8 @@ export default {
       catch (e) { const chat = up.message?.chat?.id || up.callback_query?.message?.chat?.id; if (chat) await send(env, chat, '⚠️ Erro: ' + h(e.message).slice(0, 300)); }
       return new Response('ok');
     }
+    if (url.pathname === '/ai') { if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS }); if (req.method === 'POST') return iaApp(req, env); }
+    if (url.pathname === '/registrar') { await setDoc(env, 'bot/url', { url: url.origin, em: Date.now() }); return new Response('ok'); }
     return new Response('🤖 Bot do Orçamento da Família no ar.');
   },
   async scheduled(evt, env, ctx) {

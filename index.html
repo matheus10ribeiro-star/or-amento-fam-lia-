@@ -1652,7 +1652,13 @@ async function aiFill(a,auto){const st=()=>$('aiSt');if(st())st().innerHTML='�
   catch(e){if(st())st().innerHTML='<span class="neg">IA indisponível: '+esc(e.message||String(e))+'. Preencha à mão.</span>'}}
 function aiParts(a){if(a.texto)return['Conteúdo do arquivo "'+(a.nome||'')+'":\n'+a.texto];if(/^image\/(jpeg|png|webp|heic|heif)|^application\/pdf|^text\//.test(a.mime||''))return[{inlineData:{data:a.b64,mimeType:a.mime}}];
   throw new Error('a IA não consegue ler arquivos '+((a.nome||'').split('.').pop()||'').toUpperCase()+' (use PDF, foto, Word .docx ou Excel .xlsx)')}
-async function aiGen(parts){const F=window.FBX;if(!FBA||!F||!F.getAI)throw new Error('a leitura por IA precisa da versão online com Firebase');
+let BOTURL=null;
+async function aiViaBot(parts){if(BOTURL===null){try{const d=await DB.doc('bot/url').get();BOTURL=d.exists&&d.data().url||''}catch(e){BOTURL=''}}if(!BOTURL)return null;
+  const u=(FBA&&FBA.currentUser)||AUTHU;if(!u||!u.getIdToken)throw new Error('faça login de novo');const tok=await u.getIdToken();
+  const r=await fetch(BOTURL+'/ai',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+tok},body:JSON.stringify(parts.map(x=>typeof x==='string'?{text:x}:{inline_data:{mime_type:x.inlineData.mimeType,data:x.inlineData.data}}))});let j={};try{j=await r.json()}catch(e){}
+  if(!r.ok||!j.ok)throw new Error(j.erro||('erro '+r.status));return j.resultado}
+async function aiGen(parts){const F=window.FBX;if(!FBA||!F)throw new Error('a leitura por IA precisa da versão online com Firebase');
+  const viaBot=await aiViaBot(parts);if(viaBot)return viaBot;if(!F.getAI)throw new Error('IA indisponível');
   const ai=F.getAI(FBA.app,{backend:new F.GoogleAIBackend()});let last;
   for(const mo of [S.cfg.aiModel,...AI_MODELS].filter(Boolean)){try{const model=F.getGenerativeModel(ai,{model:mo,generationConfig:{responseMimeType:'application/json',temperature:0.1}});
     const res=await model.generateContent(parts);const t=res.response.text().replace(/```json|```/g,'').trim();return JSON.parse(t.slice(t.indexOf('{'),t.lastIndexOf('}')+1))}

@@ -49,4 +49,6 @@ jobs:
           echo
           curl -sS "https://api.telegram.org/bot$TOKEN/setMyCommands" -H 'content-type: application/json' -d '{"commands":[{"command":"resumo","description":"Resumo do mês"},{"command":"vencimentos","description":"Contas vencidas e dos próximos 7 dias"},{"command":"ajuda","description":"Como usar"}]}'
           echo
+          curl -sS "$URL/registrar"
+          echo
           echo "Bot no ar: $URL"
