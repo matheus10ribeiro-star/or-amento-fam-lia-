@@ -273,6 +273,9 @@ body{padding-top:env(safe-area-inset-top)}
 .late-n{display:flex;flex-direction:column;gap:2px;font-size:13px;min-width:0}.late-n b{font-size:14px}.late-v{display:flex;flex-direction:column;align-items:flex-end;font-size:13px;font-variant-numeric:tabular-nums}.late-v b{font-size:16px}.late-up{font-size:11px;color:#c62828;font-weight:700}
 .late-b{grid-column:1/-1;display:flex;gap:6px;justify-content:flex-end}.late-foot{font-size:11.5px;opacity:.85;margin-top:10px}
 .late .neg{color:#c62828}
+.due{background:linear-gradient(135deg,#0f2167,#193593);color:#fff;border-radius:var(--r);padding:16px;margin-bottom:14px;box-shadow:0 8px 24px rgba(25,53,147,.3)}
+.due .late-it b.neg{color:#c62828}.due-sum{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.due-sum>div{background:rgba(255,255,255,.12);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;font-size:12.5px}
+.due-sum b{font-size:17px}.due-sum .due-tot{grid-column:1/-1;background:#fff;color:#7a0c0c}.due-sum .due-tot b{font-size:22px}
 </style>
 </head>
 <body>
@@ -310,7 +313,7 @@ body{padding-top:env(safe-area-inset-top)}
     <!-- DASHBOARD -->
     <section class="page on" id="p-dash">
       <div class="ibanner" id="installBanner" style="display:none"><span>📲 Instale o app no seu iPhone para abrir como um aplicativo.</span><button class="btn sm" onclick="instalarApp()">Como instalar</button><button class="btn sm ghost" onclick="lsSet('hideInstall',1);renderInstallBanner()">✕</button></div>
-      <div id="lateBox"></div>
+      <div id="lateBox"></div><div id="dueBox"></div>
       <div class="cstrip" id="contaStrip"></div>
       <div class="mavie"><div class="mv-fotos" id="mvFotos"></div><div><div class="mv-t">Por que fazemos isso</div><div class="mv-f">“Mavie, cada real que deixamos de desperdiçar hoje é um tijolinho do seu amanhã.<br>Cortamos o supérfluo para que nunca te falte o essencial — é por você e para você, filha, que cuidamos de cada centavo.”</div><div class="mv-s" id="mvSign"></div></div></div>
       <div class="grid g4" id="mavieRow" style="margin-bottom:14px"></div>
@@ -880,13 +883,17 @@ function migrate(s){if((s.cfg.v||1)<2)migrate2(s);if(s.cfg.v<3){s.cards=s.cards|
 /* ---- importar pacote de lançamentos (.json) sem apagar nada ---- */
 function importPack(inp){const f=inp.files[0];inp.value='';if(!f)return;const r=new FileReader();r.onload=async()=>{let d;try{d=JSON.parse(r.result)}catch(e){msg('Arquivo inválido.');return}
   if(d.tipo!=='pacote-orcamento-familia'){msg('Este arquivo não é um pacote de lançamentos. Para restaurar um backup completo, use “Restaurar backup”.');return}
-  const sub=new Set(d.substituir||[]),COL=['div','desp','rec','recor','contas'];
+  const sub=new Set(d.substituir||[]),COL=['div','desp','rec','recor','contas','transf'],cmap={};
+  Object.entries(d.contaMatch||{}).forEach(([id,re])=>{if(S.contas.some(c=>c.id===id))return;const c=S.contas.find(c=>new RegExp(re,'i').test(c.nome));if(c)cmap[id]=c.id});
+  const mc=x=>{x=JSON.parse(JSON.stringify(x));['conta','de','para'].forEach(k=>{if(x[k]&&cmap[x[k]])x[k]=cmap[x[k]]});return x};
+  ['rec','recor','transf','desp'].forEach(k=>{if(d[k])d[k]=d[k].map(mc)});
   const has=(k,id)=>S[k].some(x=>x.id===id&&!sub.has(id)),dup=x=>S.desp.some(y=>Math.abs((+y.valor||0)-(+x.valor||0))<0.011&&(y.data||'').slice(0,7)===(x.data||'').slice(0,7)&&y.status===x.status);
   const nd=(d.div||[]).filter(x=>x.id&&!has('div',x.id)),ns=(d.desp||[]).filter(x=>x.id&&!has('desp',x.id)&&!dup(x)),nr=(d.rec||[]).filter(x=>x.id&&!has('rec',x.id)),nq=(d.recor||[]).filter(x=>x.id&&!has('recor',x.id));
   const np=(d.patches||[]).filter(pt=>COL.includes(pt.col)&&(S[pt.col].some(x=>x.id===pt.id)||[...nd,...ns,...nr,...nq].some(x=>x.id===pt.id))&&!(S[pt.col].find(x=>x.id===pt.id)&&Object.entries(pt.set||{}).every(([k,v])=>JSON.stringify(S[pt.col].find(x=>x.id===pt.id)[k])===JSON.stringify(v))));
-  const tot=nd.length+ns.length+nr.length+nq.length+np.length;if(!tot){msg('Tudo deste pacote já está no app — nada novo para importar.');return}
-  if(!await ask(`${d.descricao?d.descricao+'\n\n':''}Importar ${nd.length} empréstimo(s)/dívida(s), ${ns.length} despesa(s)${nr.length?', '+nr.length+' receita(s)':''}${nq.length?', '+nq.length+' recorrente(s)':''}${np.length?' e '+np.length+' ajuste(s) em itens existentes':''}?\n\nNada do que já existe é apagado. Itens repetidos são ignorados.`))return;
-  (d.cats||[]).forEach(c=>{if(!S.cfg.catDesp.includes(c))S.cfg.catDesp.push(c)});[['div',nd],['desp',ns],['rec',nr],['recor',nq]].forEach(([k,arr])=>arr.forEach(x=>{const i=S[k].findIndex(y=>y.id===x.id);if(i>=0)S[k][i]=x;else S[k].push(x)}));
+  const nc=(d.contas||[]).filter(x=>x.id&&!has('contas',x.id)&&!cmap[x.id]),nt=(d.transf||[]).filter(x=>x.id&&!has('transf',x.id));
+  const tot=nd.length+ns.length+nr.length+nq.length+np.length+nc.length+nt.length;if(!tot){msg('Tudo deste pacote já está no app — nada novo para importar.');return}
+  if(!await ask(`${d.descricao?d.descricao+'\n\n':''}Importar ${nd.length} empréstimo(s)/dívida(s), ${ns.length} despesa(s)${nr.length?', '+nr.length+' receita(s)':''}${nq.length?', '+nq.length+' recorrente(s)':''}${nc.length?', '+nc.length+' conta(s)':''}${nt.length?', '+nt.length+' transferência(s)':''}${np.length?' e '+np.length+' ajuste(s) em itens existentes':''}?\n\nNada do que já existe é apagado. Itens repetidos são ignorados.`))return;
+  (d.cats||[]).forEach(c=>{if(!S.cfg.catDesp.includes(c))S.cfg.catDesp.push(c)});(d.catsRec||[]).forEach(c=>{if(!S.cfg.catRec.includes(c))S.cfg.catRec.push(c)});[['div',nd],['desp',ns],['rec',nr],['recor',nq],['contas',nc],['transf',nt]].forEach(([k,arr])=>arr.forEach(x=>{const i=S[k].findIndex(y=>y.id===x.id);if(i>=0)S[k][i]=x;else S[k].push(x)}));
   np.forEach(pt=>{const o=S[pt.col].find(x=>x.id===pt.id);if(o)Object.assign(o,pt.set||{})});save();genRecor();render();toast(`✅ ${tot} item(ns) importado(s)`)};r.readAsText(f)}
 function migrate2(s){
   const ren={"Construção da casa":"Construção da nossa casa","Filha (fralda, leite, roupas)":"Itens da Mavie (fralda, leite, roupas, saúde)","Impostos e taxas":"Impostos"};
@@ -1016,7 +1023,7 @@ new MutationObserver(()=>{cancelAnimationFrame(rtLabel._r);rtLabel._r=requestAni
 function lateRates(x){const card=/cart[aã]o|fatura/i.test((x.cat||'')+' '+(x.desc||''));return{multa:x.multa!=null?+x.multa:2,juros:x.jurosAtraso!=null?+x.jurosAtraso:(card?20:1)}}
 function lateList(){const t=today(),L=[],cur=t.slice(0,7);
   S.desp.filter(x=>x.status==='A pagar'&&x.data&&x.data<t).forEach(x=>{const r=lateRates(x);L.push({nm:x.desc,sub:x.cat,d:x.data,base:+x.valor,...r,btn:`<button class="btn sm" onclick="markPaid('${x.id}')">Paguei</button><button class="btn sm ghost" onclick="openTx('desp','${x.id}')">Editar</button>`})});
-  S.div.filter(d=>d.status!=='Quitada').forEach(d=>{const v=dv(d);if(v.quitada)return;
+  S.div.filter(d=>d.status!=='Quitada'&&!d.folha).forEach(d=>{const v=dv(d);if(v.quitada)return;
     if(isParc(d)){const ps=new Set((d.pp||[]).map(x=>x.n));for(let i=1;i<=v.N;i++){if(ps.has(i))continue;const dt=addMonthsDate(d.primeiro,i-1);if(dt>=t)break;
         L.push({nm:d.nome,sub:`Parcela ${i}/${v.N}`,d:dt,base:pv(d,i),multa:d.multa!=null?+d.multa:2,juros:d.jurosAtraso!=null?+d.jurosAtraso:Math.max(1,(v.r||0)*100+1),btn:`<button class="btn sm" onclick="openPay('${d.id}',${i})">Pagar</button>`})}}
     else if(d.venc&&+d.parcela>0){for(let k=2;k>=0;k--){const m=addM(cur,-k),dt=dayIn(m,+d.venc);if(dt>=t||(d.dataPego&&dt<=d.dataPego)||paidThisMonth(d,m))continue;if(k>0&&!(d.cobrarAtras))continue;
@@ -1029,18 +1036,26 @@ function renderLate(){const el=$('lateBox');if(!el)return;const L=curM===today()
     <div class="late-s">Valores sem juros e multa — atualize cada conta quando os encargos aparecerem na fatura ou no boleto.</div>
     <div class="late-list">${L.map(x=>`<div class="late-it"><div class="late-n"><b>${esc(x.nm)}</b><span>${esc(x.sub)} · venceu ${fmtD(x.d)} · <b class="neg">${x.dias} dia(s) de atraso</b></span></div>
       <div class="late-v"><b class="neg">${brl(x.base)}</b></div><div class="late-b">${x.btn}</div></div>`).join('')}</div></div>`}
+function renderDue(){const el=$('dueBox');if(!el)return;const t=today();if(curM!==t.slice(0,7)){el.innerHTML='';return}
+  const L=agenda(curM).filter(x=>!x.venc&&x.d>=t&&!x.folha&&x.v>0),late=sum(lateList(),x=>x.base),tot=sum(L,x=>x.v),fol=agenda(curM).filter(x=>x.folha&&x.d>=t);
+  if(!L.length&&!late){el.innerHTML='';return}
+  el.innerHTML=`<div class="due"><div class="late-t">📅 A VENCER EM ${lblM(curM).toUpperCase()} — ${L.length} conta(s)</div><div class="late-big">${brl(tot)}</div>
+    <div class="due-sum"><div><span>Atrasados</span><b>${brl(late)}</b></div><div><span>A vencer no mês</span><b>${brl(tot)}</b></div><div class="due-tot"><span>Total do mês com os atrasados</span><b>${brl(late+tot)}</b></div></div>
+    <div class="late-list">${L.map(x=>{const n=daysUntil(x.d);return`<div class="late-it"><div class="late-n"><b>${x.ic||''} ${esc(x.nm)}</b><span>${esc(x.sub||'')} · vence ${fmtD(x.d)} · <b class="${n<=3?'neg':''}">${n===0?'hoje':n===1?'amanhã':'em '+n+' dias'}</b></span></div>
+      <div class="late-v"><b>${brl(x.v)}</b></div>${x.btn?`<div class="late-b">${x.btn}</div>`:''}</div>`}).join('')||'<div class="late-it"><div class="late-n">Nada mais a vencer neste mês. 🎉</div></div>'}</div>
+    ${fol.length?`<div class="late-foot">Descontado direto no salário (não precisa pagar): ${fol.map(x=>esc(x.nm)+' '+brl(x.v)+' em '+fmtD(x.d)).join(' · ')}</div>`:''}</div>`}
 function overdueOld(m){return S.desp.filter(x=>x.status==='A pagar'&&x.data&&x.data<m+'-01')}
 function agenda(m){const t=today(),cur=t.slice(0,7),A=[];
   inD(S.desp,m).filter(x=>x.status==='A pagar').forEach(x=>A.push({d:x.data,nm:x.desc,sub:x.cat,v:x.valor,venc:isOverdue(x),btn:`<button class="btn sm sec" onclick="markPaid('${x.id}')">Paguei</button>`,ic:'🧾'}));
   if(m===cur)overdueOld(m).forEach(x=>A.push({d:x.data,nm:x.desc,sub:'⚠️ vencida em '+fmtD(x.data)+' · '+x.cat,v:x.valor,venc:true,btn:`<button class="btn sm sec" onclick="markPaid('${x.id}')">Paguei</button>`,ic:'🧾'}));
   if(m===cur)S.cards.forEach(c=>{for(let k=1;k<=6;k++){const mm=addM(m,-k),f=fatInfo(c,mm);if(f.total>0&&f.st==='Vencida')A.push({d:f.vc,nm:'Fatura '+c.nome+' ('+lblM(mm)+')',sub:'⚠️ fatura vencida',v:f.falta,venc:true,btn:`<button class="btn sm sec" onclick="openFatPay('${c.id}','${mm}')">Pagar</button>`,ic:'💳'})}});
   S.div.filter(d=>d.status!=='Quitada').forEach(d=>{const v=dv(d);if(v.quitada)return;
-    if(isParc(d)){const ps=new Set((d.pp||[]).map(x=>x.n));for(let i=1;i<=v.N;i++){if(ps.has(i))continue;const dt=addMonthsDate(d.primeiro,i-1);if(dt.slice(0,7)===m||(m===cur&&dt<t))A.push({d:dt,nm:d.nome,sub:`Parcela ${i}/${v.N}`,v:pv(d,i),venc:dt<t,btn:i===v.nextN?`<button class="btn sm sec" onclick="openPay('${d.id}')">Pagar</button>`:'',ic:'🏦'})}}
+    if(isParc(d)){const ps=new Set((d.pp||[]).map(x=>x.n));for(let i=1;i<=v.N;i++){if(ps.has(i))continue;const dt=addMonthsDate(d.primeiro,i-1);if(dt.slice(0,7)===m||(m===cur&&dt<t))A.push({folha:!!d.folha,d:dt,nm:d.nome,sub:d.folha?`Parcela ${i}/${v.N} · desconto em folha`:`Parcela ${i}/${v.N}`,v:pv(d,i),venc:dt<t,btn:i===v.nextN?`<button class="btn sm sec" onclick="openPay('${d.id}')">Pagar</button>`:'',ic:'🏦'})}}
     else if(d.venc&&!paidThisMonth(d,m)){const dt=dayIn(m,+d.venc);A.push({d:dt,nm:d.nome,sub:'Dívida · pagamento do mês',v:+d.parcela||0,venc:dt<t,btn:`<button class="btn sm sec" onclick="openPay('${d.id}')">Pagar</button>`,ic:'🏦'})}});
   S.cards.forEach(c=>{const f=fatInfo(c,m);if(f.total>0&&f.st!=='Paga')A.push({d:f.vc,nm:'Fatura '+c.nome,sub:f.st==='Aberta'?'fatura ainda aberta (fecha '+fmtD(f.fc)+')':'fatura fechada',v:f.falta,venc:f.st==='Vencida',btn:`<button class="btn sm sec" onclick="openFatPay('${c.id}','${m}')">Pagar</button>`,ic:'💳'})});
   S.inv.forEach(x=>{if(!x.mensal||!x.dia)return;if((x.aportes||[]).some(a=>a.data.slice(0,7)===m))return;const dt=dayIn(m,+x.dia);A.push({d:dt,nm:x.nome,sub:'Investimento · aporte do mês',v:+x.mensal,venc:dt<t,btn:`<button class="btn sm sec" onclick="openInvPay('${x.id}')">Aportar</button>`,ic:'📈'})});
   return A.sort((a,b)=>a.d.localeCompare(b.d))}
-function renderDash(){const s=monthStats(curM),ad=activeDebts();renderInstallBanner();renderLate();renderDizimo();
+function renderDash(){const s=monthStats(curM),ad=activeDebts();renderInstallBanner();renderLate();renderDue();renderDizimo();
   $('contaStrip').innerHTML=S.contas.length?`<div class="cs-tot" onclick="go('contas')"><span>Saldo nas contas hoje</span><b class="${saldoTotal(today())>=0?'pos':'neg'}">${brl(saldoTotal(today()))}</b></div>`+S.contas.map(c=>`<div class="cs-it" onclick="selConta='${c.id}';go('contas')"><i style="background:${c.cor||'#193593'}"></i><span>${esc(c.nome)}</span><b>${brl(contaSaldo(c.id,today()))}</b></div>`).join(''):`<div class="cs-it" onclick="go('contas')" style="cursor:pointer">🏛️ <span>Cadastre suas contas bancárias para ver o saldo de cada uma aqui →</span></div>`;
   $('mvSign').textContent='— '+pShort('p1')+' e '+pShort('p2')+', pais da Mavie';
   {const guard=sum(S.desp.filter(x=>x.cat===MAVIE_CAT),x=>x.valor),gm=sum(s.D.filter(x=>x.cat===MAVIE_CAT),x=>x.valor),meta=+S.cfg.metaMavie||0,itens=sum(s.D.filter(x=>x.cat.startsWith('Itens da Mavie')),x=>x.valor);
@@ -1428,6 +1443,7 @@ let rcId=null,rcKind='desp';
 document.querySelectorAll('#rcKindSeg button').forEach(b=>b.onclick=()=>{rcKind=b.dataset.k;fillRecor(null,true)});
 function recorEntry(r,m){const L=r.kind==='rec'?S.rec:S.desp;return{id:'r'+r.id+'_'+m.replace('-',''),desc:r.desc,valor:+r.valor,data:dayIn(m,+r.dia||1),cat:r.cat,tipo:'Fixa',pessoa:r.pessoa,obs:'',recId:r.id,...(r.comp?{comp:addM(m,1)}:{}),...(r.conta?{conta:r.conta}:{}),...(r.kind==='desp'?{status:'A pagar',forma:r.forma||'Pix'}:{})}}
 function genRecor(){if(!loaded)return;const lim=today().slice(0,7);let n=0,ch=false;
+  S.div.filter(d=>d.folha&&isParc(d)&&d.status!=='Quitada').forEach(d=>{const ps=new Set((d.pp=d.pp||[]).map(x=>x.n));for(let i=1;i<=(+d.n||0);i++){const dt=addMonthsDate(d.primeiro,i-1);if(dt>today())break;if(!ps.has(i)){d.pp.push({n:i,data:dt,valor:pv(d,i),pre:true,folha:true});ch=true}}if(dv(d).quitada){d.status='Quitada';ch=true}});
   S.recor.filter(r=>r.ativo!==false).forEach(r=>{let m=r.ult?addM(r.ult,1):r.ini;while(m&&m<=lim&&(!r.fim||m<=r.fim)){const L=r.kind==='rec'?S.rec:S.desp,e=recorEntry(r,m);if(!L.some(x=>x.id===e.id)){L.push(e);n++}r.ult=m;ch=true;m=addM(m,1)}});
   if(ch){save();if(n)toast(`🔁 ${n} lançamento(s) recorrente(s) criado(s) automaticamente`)}}
 function recorVirtual(m){return S.recor.filter(r=>r.ativo!==false&&m>=r.ini&&(!r.fim||m<=r.fim)&&(!r.ult||m>r.ult)).map(r=>({...recorEntry(r,m),virtual:true,kind:r.kind}))}
