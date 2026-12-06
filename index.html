@@ -350,7 +350,7 @@ body{padding-top:env(safe-area-inset-top)}
         <select id="fDespStatus" onchange="renderDesp()"><option value="">Todos os status</option><option>Pago</option><option>A pagar</option></select>
         <input id="fDespBusca" placeholder="Buscar…" oninput="renderDesp()">
       </div>
-      <div class="grid g4" id="despKpis" style="margin-bottom:14px"></div>
+      <div id="despOld"></div><div class="grid g4" id="despKpis" style="margin-bottom:14px"></div>
       <div class="bulk" id="despBulk"></div>
       <div class="card"><div class="tablewrap" id="despTable"></div></div>
     </section>
@@ -518,6 +518,7 @@ body{padding-top:env(safe-area-inset-top)}
           <div class="toolbar">
             <button class="btn" onclick="exportJSON()">⬇ Baixar backup (.json)</button>
             <label class="btn sec" style="cursor:pointer">⬆ Restaurar backup<input type="file" accept=".json" style="display:none" onchange="importJSON(this)"></label>
+            <label class="btn sec" style="cursor:pointer">📥 Importar pacote de lançamentos<input type="file" accept=".json,application/json" style="display:none" onchange="importPack(this)"></label>
             <button class="btn ghost" onclick="exportCSV()">⬇ Exportar lançamentos (.csv / Excel)</button>
           </div>
           <div class="muted" id="lastBackup"></div>
@@ -865,7 +866,17 @@ let S=load();
 const MAVIE_CAT="Reserva da Mavie (guardado)";
 function blank(){return{cfg:{v:5,p1:"Matheus Ribeiro dos Santos Paiva",p2:"Amanda Ferreira dos Santos",catDesp:[...DEF_CAT_DESP],catRec:[...DEF_CAT_REC],metaMavie:0},rec:[],desp:[],div:[],lim:{},cards:[],citems:[],fat:{},inv:[],contas:[],transf:[],recor:[],docs:[],lastBackup:null}}
 function load(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.cfg)return migrate(Object.assign(blank(),s))}catch(e){}return blank()}
-function migrate(s){if((s.cfg.v||1)<2)migrate2(s);if(s.cfg.v<3){s.cards=s.cards||[];s.citems=s.citems||[];s.fat=s.fat||{};s.div.forEach(d=>{if(!d.modo)d.modo='saldo'});s.cfg.v=3}if(s.cfg.v<4){s.inv=s.inv||[];if(!s.cfg.catDesp.includes(INV_CAT))s.cfg.catDesp.splice(1,0,INV_CAT);s.cfg.v=4}if(s.cfg.v<5){s.contas=s.contas||[];s.transf=s.transf||[];s.recor=s.recor||[];s.cfg.v=5}if(s.cfg.v<6){s.contas=s.contas||[];s.recor=s.recor||[];s.rec=s.rec||[];seedVales(s);s.cfg.v=6}if(s.cfg.v<7){fixVales7(s);s.cfg.v=7}if(s.cfg.v<8){[DIZ_CAT,OFE_CAT].reverse().forEach(c=>{if(!s.cfg.catDesp.includes(c))s.cfg.catDesp.unshift(c)});if(!s.cfg.dizimo)s.cfg.dizimo={pct:10,excl:[]};s.cfg.v=8}['contas','transf','recor','inv','cards','citems','docs'].forEach(k=>{if(!Array.isArray(s[k]))s[k]=[]});if(!s.fat)s.fat={};return s}
+function migrate(s){if((s.cfg.v||1)<2)migrate2(s);if(s.cfg.v<3){s.cards=s.cards||[];s.citems=s.citems||[];s.fat=s.fat||{};s.div.forEach(d=>{if(!d.modo)d.modo='saldo'});s.cfg.v=3}if(s.cfg.v<4){s.inv=s.inv||[];if(!s.cfg.catDesp.includes(INV_CAT))s.cfg.catDesp.splice(1,0,INV_CAT);s.cfg.v=4}if(s.cfg.v<5){s.contas=s.contas||[];s.transf=s.transf||[];s.recor=s.recor||[];s.cfg.v=5}if(s.cfg.v<6){s.contas=s.contas||[];s.recor=s.recor||[];s.rec=s.rec||[];seedVales(s);s.cfg.v=6}if(s.cfg.v<7){fixVales7(s);s.cfg.v=7}if(s.cfg.v<8){[DIZ_CAT,OFE_CAT].reverse().forEach(c=>{if(!s.cfg.catDesp.includes(c))s.cfg.catDesp.unshift(c)});if(!s.cfg.dizimo)s.cfg.dizimo={pct:10,excl:[]};s.cfg.v=8}if(s.cfg.v<9)s.cfg.v=9;['contas','transf','recor','inv','cards','citems','docs'].forEach(k=>{if(!Array.isArray(s[k]))s[k]=[]});if(!s.fat)s.fat={};return s}
+
+
+/* ---- importar pacote de lançamentos (.json) sem apagar nada ---- */
+function importPack(inp){const f=inp.files[0];inp.value='';if(!f)return;const r=new FileReader();r.onload=async()=>{let d;try{d=JSON.parse(r.result)}catch(e){msg('Arquivo inválido.');return}
+  if(d.tipo!=='pacote-orcamento-familia'){msg('Este arquivo não é um pacote de lançamentos. Para restaurar um backup completo, use “Restaurar backup”.');return}
+  const has=(k,id)=>S[k].some(x=>x.id===id),dup=x=>S.desp.some(y=>Math.abs((+y.valor||0)-(+x.valor||0))<0.011&&(y.data||'').slice(0,7)===(x.data||'').slice(0,7)&&y.status===x.status);
+  const nd=(d.div||[]).filter(x=>x.id&&!has('div',x.id)),ns=(d.desp||[]).filter(x=>x.id&&!has('desp',x.id)&&!dup(x)),nr=(d.rec||[]).filter(x=>x.id&&!has('rec',x.id)),nq=(d.recor||[]).filter(x=>x.id&&!has('recor',x.id));
+  const tot=nd.length+ns.length+nr.length+nq.length;if(!tot){msg('Tudo deste pacote já está no app — nada novo para importar.');return}
+  if(!await ask(`${d.descricao?d.descricao+'\n\n':''}Importar ${nd.length} empréstimo(s)/dívida(s), ${ns.length} despesa(s)${nr.length?', '+nr.length+' receita(s)':''}${nq.length?', '+nq.length+' recorrente(s)':''}?\n\nNada do que já existe é apagado. Itens repetidos são ignorados.`))return;
+  (d.cats||[]).forEach(c=>{if(!S.cfg.catDesp.includes(c))S.cfg.catDesp.push(c)});S.div.push(...nd);S.desp.push(...ns);S.rec.push(...nr);S.recor.push(...nq);save();genRecor();render();toast(`✅ ${tot} item(ns) importado(s)`)};r.readAsText(f)}
 function migrate2(s){
   const ren={"Construção da casa":"Construção da nossa casa","Filha (fralda, leite, roupas)":"Itens da Mavie (fralda, leite, roupas, saúde)","Impostos e taxas":"Impostos"};
   s.cfg.catDesp=s.cfg.catDesp.map(c=>ren[c]||c);s.desp.forEach(x=>{if(ren[x.cat])x.cat=ren[x.cat]});
@@ -930,14 +941,16 @@ function addDays(ds,n){const t=new Date(ds+'T12:00:00');t.setDate(t.getDate()+n)
 function daysUntil(ds){return Math.round((new Date(ds+'T12:00:00')-new Date(today()+'T12:00:00'))/864e5)}
 function addMonthsDate(ds,n){const[y,m,d]=ds.split('-').map(Number);const t=new Date(y,m-1+n,1),last=new Date(t.getFullYear(),t.getMonth()+1,0).getDate();return t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(Math.min(d,last)).padStart(2,'0')}
 function implicitRate(pv,pmt,n){if(!(pv>0&&pmt>0&&n>0)||pmt*n<=pv+0.005)return 0;let lo=1e-7,hi=1;const f=r=>pmt*(1-Math.pow(1+r,-n))/r-pv;for(let i=0;i<200;i++){const mid=(lo+hi)/2;if(f(mid)>0)lo=mid;else hi=mid}return(lo+hi)/2}
+function pv(d,i){const v=d.vals&&+d.vals[i-1];return v>0?v:+d.parcela||0}
 function dv(d){
   if(!isParc(d)){const s=+d.saldo||0,q=d.status==='Quitada'||s<=0;return{saldo:q?0:s,r:(+d.juros||0)/100,parcela:q?0:(+d.parcela||0),rest:d.rest,pago:sum(d.pag||[],x=>x.valor),falta:q?0:s,next:(!q&&d.venc)?nextVencDay(d):null,atras:[],quitada:q,pegou:d.dataPego,valorPego:+d.orig||0}}
   const N=+d.n||0,P=+d.parcela||0,pp=d.pp||[],ps=new Set(pp.map(x=>x.n)),rest=Math.max(0,N-ps.size);
   const imp=!(+d.juros>0),r=imp?implicitRate(+d.valorPego,P,N):d.juros/100;
   let nextN=null;for(let i=1;i<=N;i++)if(!ps.has(i)){nextN=i;break}
   const atras=[];for(let i=1;i<=N;i++)if(!ps.has(i)&&addMonthsDate(d.primeiro,i-1)<today())atras.push(i);
-  const saldo=rest<=0?0:(r>0?P*(1-Math.pow(1+r,-rest))/r:P*rest);
-  return{saldo,r,parcela:rest>0?P:0,rest,pagas:ps.size,N,pago:sum(pp,x=>x.valor),falta:P*rest,next:nextN?addMonthsDate(d.primeiro,nextN-1):null,nextN,atras,quitada:rest<=0,implicit:imp,fim:N?addMonthsDate(d.primeiro,N-1):null,pegou:d.dataPego,valorPego:+d.valorPego||0,jurosContrato:P*N-(+d.valorPego||0)}}
+  let saldo=rest<=0?0:(r>0?P*(1-Math.pow(1+r,-rest))/r:P*rest),falta=P*rest;
+  if(d.vals){const un=[];for(let i=1;i<=N;i++)if(!ps.has(i))un.push(pv(d,i));falta=sum(un,x=>x);saldo=un.reduce((a,x,k)=>a+(r>0?x/Math.pow(1+r,k+1):x),0)}
+  return{saldo,r,parcela:rest>0?(d.vals&&nextN?pv(d,nextN):P):0,rest,pagas:ps.size,N,pago:sum(pp,x=>x.valor),falta,next:nextN?addMonthsDate(d.primeiro,nextN-1):null,nextN,atras,quitada:rest<=0,implicit:imp,fim:N?addMonthsDate(d.primeiro,N-1):null,pegou:d.dataPego,valorPego:+d.valorPego||0,jurosContrato:P*N-(+d.valorPego||0)}}
 function nextVencDay(d){const t=today(),m=t.slice(0,7);let ds=dayIn(m,+d.venc);if(paidThisMonth(d,m)||ds<t)ds=dayIn(addM(m,1),+d.venc);return ds}
 const activeDebts=()=>S.div.filter(d=>d.status!=='Quitada'&&!dv(d).quitada&&dv(d).saldo>0);
 function debtRank(){const a=activeDebts().slice().sort((x,y)=>dv(y).r-dv(x).r||dv(x).saldo-dv(y).saldo);const r={};a.forEach((d,i)=>r[d.id]=i+1);return r}
@@ -988,10 +1001,13 @@ function rtLabel(root){(root||document).querySelectorAll('.main table:not(.rt-do
 new MutationObserver(()=>{cancelAnimationFrame(rtLabel._r);rtLabel._r=requestAnimationFrame(()=>rtLabel())}).observe(document.body,{childList:true,subtree:true});
 
 /* ================== PAINEL ================== */
+function overdueOld(m){return S.desp.filter(x=>x.status==='A pagar'&&x.data&&x.data<m+'-01')}
 function agenda(m){const t=today(),cur=t.slice(0,7),A=[];
   inD(S.desp,m).filter(x=>x.status==='A pagar').forEach(x=>A.push({d:x.data,nm:x.desc,sub:x.cat,v:x.valor,venc:isOverdue(x),btn:`<button class="btn sm sec" onclick="markPaid('${x.id}')">Paguei</button>`,ic:'🧾'}));
+  if(m===cur)overdueOld(m).forEach(x=>A.push({d:x.data,nm:x.desc,sub:'⚠️ vencida em '+fmtD(x.data)+' · '+x.cat,v:x.valor,venc:true,btn:`<button class="btn sm sec" onclick="markPaid('${x.id}')">Paguei</button>`,ic:'🧾'}));
+  if(m===cur)S.cards.forEach(c=>{for(let k=1;k<=6;k++){const mm=addM(m,-k),f=fatInfo(c,mm);if(f.total>0&&f.st==='Vencida')A.push({d:f.vc,nm:'Fatura '+c.nome+' ('+lblM(mm)+')',sub:'⚠️ fatura vencida',v:f.falta,venc:true,btn:`<button class="btn sm sec" onclick="openFatPay('${c.id}','${mm}')">Pagar</button>`,ic:'💳'})}});
   S.div.filter(d=>d.status!=='Quitada').forEach(d=>{const v=dv(d);if(v.quitada)return;
-    if(isParc(d)){const ps=new Set((d.pp||[]).map(x=>x.n));for(let i=1;i<=v.N;i++){if(ps.has(i))continue;const dt=addMonthsDate(d.primeiro,i-1);if(dt.slice(0,7)===m||(m===cur&&dt<t))A.push({d:dt,nm:d.nome,sub:`Parcela ${i}/${v.N}`,v:+d.parcela,venc:dt<t,btn:i===v.nextN?`<button class="btn sm sec" onclick="openPay('${d.id}')">Pagar</button>`:'',ic:'🏦'})}}
+    if(isParc(d)){const ps=new Set((d.pp||[]).map(x=>x.n));for(let i=1;i<=v.N;i++){if(ps.has(i))continue;const dt=addMonthsDate(d.primeiro,i-1);if(dt.slice(0,7)===m||(m===cur&&dt<t))A.push({d:dt,nm:d.nome,sub:`Parcela ${i}/${v.N}`,v:pv(d,i),venc:dt<t,btn:i===v.nextN?`<button class="btn sm sec" onclick="openPay('${d.id}')">Pagar</button>`:'',ic:'🏦'})}}
     else if(d.venc&&!paidThisMonth(d,m)){const dt=dayIn(m,+d.venc);A.push({d:dt,nm:d.nome,sub:'Dívida · pagamento do mês',v:+d.parcela||0,venc:dt<t,btn:`<button class="btn sm sec" onclick="openPay('${d.id}')">Pagar</button>`,ic:'🏦'})}});
   S.cards.forEach(c=>{const f=fatInfo(c,m);if(f.total>0&&f.st!=='Paga')A.push({d:f.vc,nm:'Fatura '+c.nome,sub:f.st==='Aberta'?'fatura ainda aberta (fecha '+fmtD(f.fc)+')':'fatura fechada',v:f.falta,venc:f.st==='Vencida',btn:`<button class="btn sm sec" onclick="openFatPay('${c.id}','${m}')">Pagar</button>`,ic:'💳'})});
   S.inv.forEach(x=>{if(!x.mensal||!x.dia)return;if((x.aportes||[]).some(a=>a.data.slice(0,7)===m))return;const dt=dayIn(m,+x.dia);A.push({d:dt,nm:x.nome,sub:'Investimento · aporte do mês',v:+x.mensal,venc:dt<t,btn:`<button class="btn sm sec" onclick="openInvPay('${x.id}')">Aportar</button>`,ic:'📈'})});
@@ -1041,6 +1057,7 @@ function renderDash(){const s=monthStats(curM),ad=activeDebts();renderInstallBan
   ad.forEach(d=>{const v=dv(d);if(v.atras.length)al.push(['bad',`⏰ <b>${esc(d.nome)}</b>: ${v.atras.length} parcela(s) atrasada(s).`]);if(debtMonths(d)===Infinity)al.push(['bad',`🔥 O pagamento de <b>${esc(d.nome)}</b> não cobre nem os juros — a dívida só cresce. Renegocie.`]);if(!isParc(d)&&d.status==='Atrasada')al.push(['bad',`⏰ Dívida <b>${esc(d.nome)}</b> está atrasada.`])});
   const r=debtRank(),p1=ad.find(d=>r[d.id]===1);if(p1&&s.saldo>0)al.push(['info',`💡 Sobra de ${brl(s.saldo)} este mês: use para adiantar <b>${esc(p1.nome)}</b> (${(dv(p1).r*100).toLocaleString('pt-BR',{maximumFractionDigits:2})}% a.m., a mais cara).`]);
   if(!al.length)al.push(['ok','✅ Tudo em ordem neste mês!']);
+  {const od=curM===today().slice(0,7)?overdueOld(curM):[];if(od.length)al.unshift(['bad',`⚠️ <b>${od.length} conta(s) de meses anteriores vencida(s) e não paga(s)</b>: ${brl(sum(od,x=>x.valor))}. Elas aparecem em “Contas a pagar” abaixo.`])}
   $('alerts').innerHTML=al.map(([c,t])=>`<div class="alert ${c}">${t}</div>`).join('');
   const ag=agenda(curM);
   $('toPay').innerHTML=ag.length?`<table>${ag.map(x=>`<tr><td style="white-space:nowrap">${x.ic} ${fmtD(x.d)}</td><td>${esc(x.nm)}<div class="muted">${esc(x.sub)}</div></td><td class="num">${brl(x.v)}</td><td>${x.venc?'<span class="pill venc">Vencida</span>':'<span class="pill apagar">A pagar</span>'}</td><td>${x.btn}</td></tr>`).join('')}<tr><td colspan="2"><b>Total</b></td><td class="num"><b>${brl(sum(ag,x=>x.v))}</b></td><td colspan="2"></td></tr></table>`:'<div class="empty">Nada pendente neste mês 🎉</div>';
@@ -1063,6 +1080,8 @@ function renderDesp(){opts('fDespPessoa',people(),$('fDespPessoa').value,'Todas 
   const fp=$('fDespPessoa').value,fc=$('fDespCat').value,fs=$('fDespStatus').value,q=$('fDespBusca').value.toLowerCase();
   const all=inM(S.desp,curM),L=all.filter(x=>(!fp||x.pessoa===fp)&&(!fc||x.cat===fc)&&(!fs||x.status===fs)&&(!q||(x.desc+' '+x.cat+' '+(x.obs||'')).toLowerCase().includes(q))).sort((a,b)=>a.data.localeCompare(b.data));
   const s=monthStats(curM);
+  const od=curM===today().slice(0,7)?overdueOld(curM):[];
+  $('despOld').innerHTML=od.length?`<div class="alert warn" style="margin-bottom:12px">⚠️ <b>${od.length} conta(s) de meses anteriores vencida(s) e não paga(s)</b> — total <b>${brl(sum(od,x=>x.valor))}</b>:<div style="margin-top:6px;display:flex;flex-direction:column;gap:6px">${od.sort((a,b)=>a.data.localeCompare(b.data)).map(x=>`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:160px">${esc(x.desc)} · venceu ${fmtD(x.data)} · <b>${brl(x.valor)}</b></span><button class="btn sm sec" onclick="markPaid('${x.id}')">Paguei</button><button class="btn sm ghost" onclick="openTx('desp','${x.id}')">Editar</button></div>`).join('')}</div></div>`:'';
   $('despKpis').innerHTML=kpi('🧾','Total',brl(s.desp))+kpi('📌','Fixas',brl(s.fix))+kpi('🔀','Variáveis',brl(s.vari))+kpi('⏳','A pagar',`<span class="${s.apagar?'neg':''}">${brl(s.apagar)}</span>`);
   $('despTable').innerHTML=L.length?`<table><tr><th><input type="checkbox" ${L.every(x=>SEL.desp.has(x.id))?'checked':''} onchange="selAll('desp',[${L.map(x=>`'${x.id}'`).join(',')}],this.checked)"></th><th>Data</th><th>Descrição</th><th>Categoria</th><th>Quem</th><th>Tipo</th><th>Status</th><th>Forma</th><th class="num">Valor</th><th></th></tr>${L.map(x=>`<tr><td><input type="checkbox" ${SEL.desp.has(x.id)?'checked':''} onchange="selToggle('desp','${x.id}',this.checked)"></td><td>${fmtD(x.data)}</td><td>${esc(x.desc)}${x.parc?` <span class="pill gray">${x.parc}</span>`:''}${x.recId?' <span class="pill gray">🔁</span>':''}${(x.anexos||[]).map(a=>` <button class="clip" onclick="viewAnexo('${a}')" title="Ver comprovante">📎</button>`).join('')}${docBtn(x)}${x.conta?`<div class="muted">🏦 ${esc(cName(x.conta))}</div>`:''}${x.obs?`<div class="muted">${esc(x.obs)}</div>`:''}</td><td>${esc(x.cat)}</td><td>${pPill(x.pessoa)}</td><td><span class="pill ${x.tipo==='Fixa'?'fixa':'var'}">${x.tipo}</span></td><td style="cursor:pointer" onclick="toggleSt('${x.id}')" title="Clique para alternar">${isOverdue(x)?'<span class="pill venc">Vencida</span>':`<span class="pill ${x.status==='Pago'?'pago':'apagar'}">${x.status}</span>`}</td><td>${esc(x.forma||'')}</td><td class="num"><b>${brl(x.valor)}</b></td><td><button class="btn sm ghost" onclick="openTx('desp','${x.id}')">Editar</button></td></tr>`).join('')}<tr><td></td><td colspan="7"><b>Total filtrado</b></td><td class="num"><b>${brl(sum(L,x=>x.valor))}</b></td><td></td></tr></table>`:'<div class="empty">Nenhuma despesa encontrada neste mês.</div>';bulkBar('desp')}
 function toggleSt(id){const d=S.desp.find(x=>x.id===id);d.status=d.status==='Pago'?'A pagar':'Pago';save();render()}
@@ -1178,7 +1197,7 @@ function saveDebt(){const nome=$('dbNome').value.trim();if(!nome){msg('Informe o
 async function delDebt(){if(!await ask('Excluir esta dívida? (os lançamentos já feitos em Despesas continuam)'))return;S.div=S.div.filter(x=>x.id!==dbId);save();closeM('mDebt');render()}
 function preparePay(title,info,valor,pessoa,cat){$('payTitle').textContent=title;$('payInfo').innerHTML=info;$('payValor').value=valor||'';$('payData').value=today();opts('payPessoa',people(),pessoa);opts('payForma',FORMAS,'Pix');$('payCatLbl').textContent=cat;opts('payConta',contaOpts('— sem conta —'),lsGet('lastConta')||'');$('payLanca').checked=true;$('lbPayQtd').style.display='none';payPrev();$('mPay').classList.add('on')}
 function openPay(id,n){payMode='debt';payId=id;const d=S.div.find(x=>x.id===id),v=dv(d);
-  if(isParc(d)){payN=n||v.nextN;const dt=addMonthsDate(d.primeiro,payN-1);preparePay(`Pagar ${payN}ª parcela`,`<b>${esc(d.nome)}</b> · parcela ${payN} de ${v.N} · vencimento ${fmtD(dt)}`,d.parcela,d.pessoa,debtCat(d))}
+  if(isParc(d)){payN=n||v.nextN;const dt=addMonthsDate(d.primeiro,payN-1);preparePay(`Pagar ${payN}ª parcela`,`<b>${esc(d.nome)}</b> · parcela ${payN} de ${v.N} · vencimento ${fmtD(dt)}${d.vals&&d.estDe&&payN>=d.estDe?' · <i>valor estimado, confira no banco</i>':''}`,pv(d,payN),d.pessoa,debtCat(d))}
   else{payN=null;preparePay('Registrar pagamento',`<b>${esc(d.nome)}</b> · saldo atual ${brl(d.saldo)} · juros ${pTxt(v.r)}`,d.parcela,d.pessoa,debtCat(d))}}
 function openAnt(id){payMode='ant';payId=id;const d=S.div.find(x=>x.id===id),v=dv(d);
   preparePay('Antecipar parcelas',`<b>${esc(d.nome)}</b> · ${v.rest} parcela(s) restante(s). Antecipando as <b>últimas</b>, o banco tem que dar desconto dos juros. Informe o valor que realmente pagou.`,'',d.pessoa,debtCat(d));$('lbPayQtd').style.display='flex';$('payQtd').max=v.rest;$('payQtd').value=1;payPrev()}
@@ -1209,7 +1228,7 @@ function savePay(){const v=parseFloat($('payValor').value),data=$('payData').val
 function openCron(id){const d=S.div.find(x=>x.id===id),v=dv(d),pm={};(d.pp||[]).forEach(x=>pm[x.n]=x);
   $('cronTitle').textContent='Cronograma — '+d.nome;
   $('cronBody').innerHTML=`<div class="muted" style="margin-bottom:8px">${v.pagas} de ${v.N} pagas · já pago ${brl(v.pago)} · falta ${brl(v.falta)}</div><table><tr><th>Nº</th><th>Vencimento</th><th class="num">Valor</th><th>Situação</th><th>Pago em</th><th></th></tr>${[...Array(v.N)].map((_,k)=>{const n=k+1,dt=addMonthsDate(d.primeiro,k),p=pm[n];
-    return`<tr><td>${n}ª</td><td>${fmtD(dt)}</td><td class="num">${brl(p?p.valor:d.parcela)}</td><td>${p?(p.ant?'<span class="pill pago">Antecipada</span>':'<span class="pill pago">Paga</span>'):dt<today()?'<span class="pill venc">Atrasada</span>':n===v.nextN?'<span class="pill apagar">Próxima</span>':'<span class="pill gray">A vencer</span>'}</td><td>${p&&p.data&&!p.pre?fmtD(p.data):p?'antes do app':''}</td><td>${p?`<button class="btn sm ghost" onclick="undoParc('${d.id}',${n})">Desfazer</button>`:`<button class="btn sm sec" onclick="closeM('mCron');openPay('${d.id}',${n})">Pagar</button>`}</td></tr>`}).join('')}</table>`;
+    return`<tr><td>${n}ª</td><td>${fmtD(dt)}</td><td class="num">${brl(p?p.valor:pv(d,n))}${!p&&d.vals&&d.estDe&&n>=d.estDe?' <span class="muted" title="estimado">≈</span>':''}</td><td>${p?(p.ant?'<span class="pill pago">Antecipada</span>':'<span class="pill pago">Paga</span>'):dt<today()?'<span class="pill venc">Atrasada</span>':n===v.nextN?'<span class="pill apagar">Próxima</span>':'<span class="pill gray">A vencer</span>'}</td><td>${p&&p.data&&!p.pre?fmtD(p.data):p?'antes do app':''}</td><td>${p?`<button class="btn sm ghost" onclick="undoParc('${d.id}',${n})">Desfazer</button>`:`<button class="btn sm sec" onclick="closeM('mCron');openPay('${d.id}',${n})">Pagar</button>`}</td></tr>`}).join('')}</table>`;
   $('mCron').classList.add('on')}
 async function undoParc(id,n){const d=S.div.find(x=>x.id===id),p=(d.pp||[]).find(x=>x.n===n);if(!p||!await ask(`Desfazer o pagamento da ${n}ª parcela?${p.despId?' A despesa lançada também será removida.':''}`))return;
   const grp=p.despId?d.pp.filter(x=>x.despId===p.despId):[p];if(grp.length>1&&!await ask(`Esse pagamento foi uma antecipação de ${grp.length} parcelas. Desfazer todas?`))return;
