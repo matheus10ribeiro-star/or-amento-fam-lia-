@@ -582,8 +582,6 @@ body{padding-top:env(safe-area-inset-top)}
     <label id="lbPessoa">Quem paga<select id="txPessoa"></select></label>
     <label class="dOnly">Status<select id="txStatus"><option>Pago</option><option>A pagar</option></select></label>
     <label class="dOnly">Forma de pagamento<select id="txForma"></select></label>
-    <label class="dOnly">Multa se atrasar (%)<input id="txMulta" type="number" step="0.01" min="0" inputmode="decimal" placeholder="padrão 2"></label>
-    <label class="dOnly">Juros se atrasar (% ao mês)<input id="txJurosAt" type="number" step="0.01" min="0" inputmode="decimal" placeholder="padrão: 1 (cartão: 20)"></label>
     <label>Conta<select id="txConta"></select></label>
     <label id="lbRecor"><span style="margin-top:22px"><input type="checkbox" id="txRecor"> 🔁 Repetir automaticamente todo mês</span></label>
     <label class="dOnly" id="lbParc">Repetir por quantos meses?<input id="txRepeat" type="number" min="1" max="60" value="1"><span class="hint">Use para compras parceladas ou contas que se repetem. 1 = só este mês.</span></label>
@@ -1026,16 +1024,11 @@ function lateList(){const t=today(),L=[],cur=t.slice(0,7);
   S.cards.forEach(c=>{for(let k=0;k<=6;k++){const mm=addM(cur,-k),f=fatInfo(c,mm);if(f.total>0&&f.st==='Vencida'&&f.vc<t)L.push({nm:'Fatura '+c.nome+' ('+lblM(mm)+')',sub:'Cartão',d:f.vc,base:f.falta,multa:2,juros:20,btn:`<button class="btn sm" onclick="openFatPay('${c.id}','${mm}')">Pagar</button>`})}});
   const now=Date.now();L.forEach(x=>{const dias=Math.max(0,(now-new Date(x.d+'T00:00:00').getTime())/864e5);x.dias=Math.floor(dias);x.diasF=dias;x.porDia=x.base*x.juros/100/30;x.enc=x.base*x.multa/100+x.porDia*dias;x.tot=x.base+x.enc});
   return L.sort((a,b)=>a.d.localeCompare(b.d))}
-let lateTimer=null;
-function renderLate(){const el=$('lateBox');if(!el)return;const L=curM===today().slice(0,7)?lateList():[];clearInterval(lateTimer);if(!L.length){el.innerHTML='';return}
-  const base=sum(L,x=>x.base),porDia=sum(L,x=>x.porDia);
-  el.innerHTML=`<div class="late"><div class="late-h"><div><div class="late-t">🚨 EM ATRASO — ${L.length} conta(s)</div><div class="late-big" id="lateTot">${brl(sum(L,x=>x.tot))}</div>
-    <div class="late-s">Valor original ${brl(base)} + multa e juros <b id="lateEnc">${brl(sum(L,x=>x.enc))}</b> · <b>subindo ~${brl(porDia)} por dia</b> (${brl(porDia*30)} por mês)</div></div></div>
-    <div class="late-list">${L.map((x,i)=>`<div class="late-it"><div class="late-n"><b>${esc(x.nm)}</b><span>${esc(x.sub)} · venceu ${fmtD(x.d)} · <b class="neg">${x.dias} dia(s)</b></span><span class="muted">multa ${String(x.multa).replace('.',',')}% + juros ${String(x.juros).replace('.',',')}% ao mês (estimado)</span></div>
-      <div class="late-v"><span class="muted" style="text-decoration:line-through">${brl(x.base)}</span><b class="neg" data-li="${i}">${brl(x.tot)}</b><span class="late-up">▲ ${brl(x.porDia)}/dia</span></div><div class="late-b">${x.btn}</div></div>`).join('')}</div>
-    <div class="late-foot">Encargos estimados — o valor exato está no boleto/app de cada credor. Para mudar as taxas de uma conta, toque em Editar.</div></div>`;
-  const t0=Date.now();lateTimer=setInterval(()=>{if(!document.body.contains(el)||page!=='dash'){clearInterval(lateTimer);return}const dd=(Date.now()-t0)/864e5;let tot=0,enc=0;L.forEach((x,i)=>{const v=x.tot+x.porDia*dd;tot+=v;enc+=x.enc+x.porDia*dd;const e=el.querySelector(`[data-li="${i}"]`);if(e)e.textContent=brl(v)});
-    const fmt=v=>'R$ '+v.toLocaleString('pt-BR',{minimumFractionDigits:4,maximumFractionDigits:4});$('lateTot').textContent=fmt(tot);$('lateEnc').textContent=fmt(enc)},1000)}
+function renderLate(){const el=$('lateBox');if(!el)return;const L=curM===today().slice(0,7)?lateList():[];if(!L.length){el.innerHTML='';return}
+  el.innerHTML=`<div class="late"><div class="late-t">🚨 EM ATRASO — ${L.length} conta(s)</div><div class="late-big">${brl(sum(L,x=>x.base))}</div>
+    <div class="late-s">Valores sem juros e multa — atualize cada conta quando os encargos aparecerem na fatura ou no boleto.</div>
+    <div class="late-list">${L.map(x=>`<div class="late-it"><div class="late-n"><b>${esc(x.nm)}</b><span>${esc(x.sub)} · venceu ${fmtD(x.d)} · <b class="neg">${x.dias} dia(s) de atraso</b></span></div>
+      <div class="late-v"><b class="neg">${brl(x.base)}</b></div><div class="late-b">${x.btn}</div></div>`).join('')}</div></div>`}
 function overdueOld(m){return S.desp.filter(x=>x.status==='A pagar'&&x.data&&x.data<m+'-01')}
 function agenda(m){const t=today(),cur=t.slice(0,7),A=[];
   inD(S.desp,m).filter(x=>x.status==='A pagar').forEach(x=>A.push({d:x.data,nm:x.desc,sub:x.cat,v:x.valor,venc:isOverdue(x),btn:`<button class="btn sm sec" onclick="markPaid('${x.id}')">Paguei</button>`,ic:'🧾'}));
@@ -1134,11 +1127,11 @@ function fillTxForm(x,keep){const d=txKind==='desp';
   if(keep&&!x)return;
   const defDate=curM===today().slice(0,7)?today():curM+'-01';
   $('txDesc').value=x?.desc||'';$('txValor').value=x?.valor??'';$('txData').value=x?.data||defDate;$('txTipo').value=x?.tipo||(d?'Variável':'Fixa');
-  $('txStatus').value=x?.status||'Pago';$('txMulta').value=x?.multa??'';$('txJurosAt').value=x?.jurosAtraso??'';$('txObs').value=x?.obs||'';$('txRepeat').value=1;$('txRecor').checked=false;$('txDel').style.display=x?'inline-flex':'none'}
+  $('txStatus').value=x?.status||'Pago';$('txObs').value=x?.obs||'';$('txRepeat').value=1;$('txRecor').checked=false;$('txDel').style.display=x?'inline-flex':'none'}
 async function saveTx(fromAI){const n0=(txKind==='rec'?S.rec:S.desp).length,kindS=txKind;const v=parseFloat($('txValor').value),desc=$('txDesc').value.trim(),data=$('txData').value;
   if(!desc||!(v>0)||!data){msg('Preencha descrição, valor e data.');return}
   const base={desc,valor:Math.round(v*100)/100,data,cat:$('txCat').value,tipo:$('txTipo').value,pessoa:$('txPessoa').value,obs:$('txObs').value.trim()};
-  if(txKind==='desp'){Object.assign(base,{status:$('txStatus').value,forma:$('txForma').value});const _m=$('txMulta').value,_j=$('txJurosAt').value;base.multa=_m===''?null:+_m;base.jurosAtraso=_j===''?null:+_j}
+  if(txKind==='desp'){Object.assign(base,{status:$('txStatus').value,forma:$('txForma').value});}
   const cta=$('txConta').value;if(cta){base.conta=cta;lsSet('lastConta',cta)}
   const L=txKind==='rec'?S.rec:S.desp;
   if(txId){const o=L.find(x=>x.id===txId);Object.assign(o,base);if(!cta)delete o.conta}
