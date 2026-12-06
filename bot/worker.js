@@ -3,7 +3,8 @@
 // e manda os lembretes de vencimento todo dia às 9h.
 // Segredos (configurados pelo GitHub Actions): TELEGRAM_TOKEN, FIREBASE_SA, GEMINI_KEY, APP_URL
 
-const MODELS = ['gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite'];
+const MODELS = ['gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-flash-latest', 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-2.5-flash'];
+const espera = ms => new Promise(r => setTimeout(r, ms));
 const FORMAS = ['Pix', 'Débito', 'Crédito', 'Dinheiro', 'Boleto', 'Desconto em folha'];
 let TOKEN_CACHE = null;
 
@@ -73,12 +74,18 @@ async function gemini(env, parts, partsRaw) {
   const corpo = '{"contents":[{"role":"user","parts":' + (partsRaw || JSON.stringify(parts)) + '}],"generationConfig":{"responseMimeType":"application/json","temperature":0.1}}';
   let last;
   for (const m of MODELS) {
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${env.GEMINI_KEY}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: corpo });
-    const j = await r.json();
-    if (r.ok) { const t = (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join(''); return JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)); }
-    last = JSON.stringify(j).slice(0, 200); if (r.status !== 404 && r.status !== 400) break;
+    for (let tent = 0; tent < 2; tent++) {
+      let r, j;
+      try { r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${env.GEMINI_KEY}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: corpo }); j = await r.json(); }
+      catch (e) { last = String(e.message || e); await espera(800); continue; }
+      if (r.ok) { const t = (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join(''); if (t.includes('{')) return JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)); last = 'resposta vazia'; break; }
+      last = (j?.error?.message || JSON.stringify(j)).slice(0, 200);
+      if ([429, 500, 503, 504].includes(r.status)) { if (tent === 0) { await espera(1500); continue; } break; } // ocupado: tenta de novo e depois o próximo modelo
+      if (r.status === 404 || r.status === 400) break; // modelo não existe: próximo
+      throw new Error('IA indisponível: ' + last);
+    }
   }
-  throw new Error('IA indisponível: ' + last);
+  throw new Error(/demand|overload|UNAVAILABLE|quota|exhaust/i.test(last || '') ? 'a IA do Google está sobrecarregada agora — tente de novo em alguns minutos' : 'IA indisponível: ' + last);
 }
 function prompt(cfg, hoje, texto) {
   return `Você organiza as finanças de uma família no Brasil. ${texto ? 'Interprete esta mensagem: "' + texto + '"' : 'Leia este comprovante/recibo/nota fiscal/print de Pix.'}
